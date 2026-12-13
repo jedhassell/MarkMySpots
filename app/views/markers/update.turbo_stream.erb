@@ -1,0 +1,13 @@
+<%= turbo_stream.update "marker_panel" do %>
+  <%= render "markers/detail", map: @map, marker: @marker, can_edit: @can_edit %>
+<% end %>
+
+<%= turbo_stream.replace dom_id(@marker, :card) do %>
+  <%= render "markers/card", marker: @marker %>
+<% end %>
+
+<%= turbo_stream.append "map_sync" do %>
+  <div data-controller="map-event"
+       data-map-event-action-value="upsert"
+       data-map-event-marker-value="<%= @marker.to_map_json.to_json %>"></div>
+<% end %>

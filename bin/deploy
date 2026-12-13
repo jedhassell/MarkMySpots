@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Deploy to maps.campfiredudes.lol without needing a git repo.
+# Uses a timestamp as the Kamal version tag. Extra args are passed to `kamal deploy`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Docker's macOS keychain credential helper hangs non-interactive builds; use a clean config.
+export DOCKER_CONFIG="$(mktemp -d)"
+trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+printf '{"auths":{},"currentContext":"orbstack"}\n' > "$DOCKER_CONFIG/config.json"
+for d in cli-plugins buildx contexts; do
+  [ -e "$HOME/.docker/$d" ] && ln -s "$HOME/.docker/$d" "$DOCKER_CONFIG/$d"
+done
+unset DOCKER_HOST
+
+# shellcheck disable=SC1090
+source ~/.zprofile 2>/dev/null || true
+export PATH="$HOME/.rbenv/shims:/usr/local/bin:$PATH"
+
+exec kamal deploy --version="$(date +%Y%m%d-%H%M%S)" "$@"

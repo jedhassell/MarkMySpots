@@ -1,0 +1,32 @@
+Rails.application.routes.draw do
+  get "up" => "rails/health#show", as: :rails_health_check
+
+  root "maps#index"
+
+  resources :maps, only: %i[create]
+
+  get "/geocode/search", to: "geocodes#search", as: :geocode_search
+  get "/geocode/reverse", to: "geocodes#reverse", as: :geocode_reverse
+
+  # Redirect any previously shared /m/:slug links cleanly to /:slug
+  get "/m/:slug", to: "maps#legacy_redirect"
+
+  slug_constraint = lambda do |req|
+    val = (req.path_parameters[:slug] || req.path_parameters[:map_slug]).to_s.downcase
+    val.match?(/\A[a-z0-9][a-z0-9\-_]*\z/) && !Map::RESERVED_SLUGS.include?(val)
+  end
+
+  scope "/:map_slug", as: :map, constraints: slug_constraint do
+    resources :markers, only: %i[show new create edit update destroy] do
+      member do
+        patch :move
+      end
+    end
+  end
+
+  get "/:slug/preview.jpg", to: "maps#preview", as: :map_preview, constraints: slug_constraint
+  post "/:slug/unlock", to: "maps#unlock", as: :unlock_map, constraints: slug_constraint
+  delete "/:slug/unlock", to: "maps#lock", as: :lock_map, constraints: slug_constraint
+  patch "/:slug", to: "maps#update", constraints: slug_constraint
+  get "/:slug", to: "maps#show", as: :map, constraints: slug_constraint
+end

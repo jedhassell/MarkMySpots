@@ -1,0 +1,266 @@
+@import "tailwindcss";
+
+/* Base Typography & Warm Archival Paper Aesthetic (Atlas + Fraunces) */
+body {
+  font-family: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.font-editorial {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variation-settings: "SOFT" 50, "WONK" 0;
+}
+
+.mms-hero-h1 {
+  font-size: clamp(1.75rem, 4.3vw, 3.35rem);
+  line-height: 1.1;
+}
+
+.mms-brand-text {
+  font-size: 1.2rem;
+}
+
+.mms-card-h2 {
+  font-size: 1.35rem;
+}
+
+.mms-feature-h3 {
+  font-size: 1.1rem;
+}
+
+.mms-map-h1 {
+  font-size: 1.1rem;
+}
+
+.mms-panel-h2 {
+  font-size: 1.25rem;
+}
+
+.font-mono-label {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+.mms-grid-bg {
+  background-color: #f5f1e8;
+  background-image:
+    linear-gradient(to right, rgba(21, 26, 30, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(21, 26, 30, 0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.mms-accent-underline {
+  color: #c2412d;
+  text-decoration: underline;
+  text-decoration-color: rgba(194, 65, 45, 0.34);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.14em;
+}
+
+.mms-spot-card--selected {
+  background-color: #f4ede0 !important;
+  border-color: #c2412d !important;
+  box-shadow: inset 3px 0 0 #c2412d;
+}
+
+/* Custom Leaflet Polish */
+.leaflet-container {
+  font-family: inherit;
+  background: #e5dfd3;
+}
+
+.leaflet-control-zoom {
+  border: 1px solid #cfc6b4 !important;
+  box-shadow: 0 2px 8px rgba(21, 26, 30, 0.1) !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+}
+
+.leaflet-control-zoom a {
+  width: 36px !important;
+  height: 36px !important;
+  line-height: 36px !important;
+  color: #151a1e !important;
+  background: #fcfbf7 !important;
+  border-bottom-color: #e3dccd !important;
+  font-size: 17px !important;
+  font-weight: 500 !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background: #f2ede2 !important;
+}
+
+.mms-pin-wrapper {
+  background: transparent !important;
+  border: none !important;
+}
+
+.mms-pin {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 180ms ease;
+  filter: drop-shadow(0 5px 8px rgba(21, 26, 30, 0.28));
+  cursor: pointer;
+}
+
+.mms-pin:hover {
+  transform: translateY(-4px) scale(1.1);
+}
+
+.mms-pin--selected {
+  transform: translateY(-5px) scale(1.18);
+  filter: drop-shadow(0 10px 14px rgba(21, 26, 30, 0.38));
+}
+
+.mms-pin--temp {
+  animation: mms-bounce 850ms ease-in-out infinite alternate;
+}
+
+@keyframes mms-bounce {
+  from { transform: translateY(0); }
+  to { transform: translateY(-7px); }
+}
+
+.mms-drop-pin-mode .leaflet-container {
+  cursor: crosshair !important;
+}
+
+/* Streamlined Action Text / Trix Editor */
+trix-toolbar {
+  background: #f5f1e8;
+  border: 1px solid #cfc6b4;
+  border-bottom: none;
+  border-radius: 0.5rem 0.5rem 0 0;
+  padding: 0.35rem 0.45rem;
+}
+
+trix-toolbar .trix-button-row {
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  justify-content: flex-start;
+}
+
+trix-toolbar .trix-button-group {
+  border: 1px solid #d8d0c0 !important;
+  border-radius: 0.375rem;
+  overflow: hidden;
+  background: #fcfbf7;
+  margin-bottom: 0 !important;
+  margin-left: 0 !important;
+}
+
+trix-toolbar .trix-button-group-spacer {
+  display: none;
+}
+
+/* Trim Trix toolbar to essentials: Bold, Italic, Link, Heading, Quote, Bullet/Number Lists */
+trix-toolbar .trix-button--icon-strike,
+trix-toolbar .trix-button--icon-code,
+trix-toolbar .trix-button--icon-decrease-nesting-level,
+trix-toolbar .trix-button--icon-increase-nesting-level,
+trix-toolbar .trix-button-group--file-tools,
+trix-toolbar .trix-button-group--history-tools {
+  display: none !important;
+}
+
+trix-toolbar .trix-button {
+  border-bottom: none !important;
+  background-color: #fcfbf7;
+}
+
+trix-toolbar .trix-button.trix-active {
+  background: #f3dfd9 !important;
+  color: #c2412d !important;
+}
+
+trix-editor {
+  min-height: 130px;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid #cfc6b4 !important;
+  border-radius: 0 0 0.5rem 0.5rem !important;
+  padding: 0.7rem 0.85rem !important;
+  background: #ffffff;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: #151a1e;
+}
+
+trix-editor:focus {
+  outline: none;
+  border-color: #151a1e !important;
+  box-shadow: 0 0 0 3px rgba(21, 26, 30, 0.08);
+}
+
+/* Rendered Rich Text Content */
+.trix-content {
+  font-size: 0.93rem;
+  line-height: 1.66;
+  color: #2f2c26;
+}
+
+.trix-content h1 {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variation-settings: "SOFT" 50, "WONK" 0;
+  color: #151a1e;
+  margin: 0.8rem 0 0.35rem;
+}
+
+.trix-content p,
+.trix-content div {
+  margin-bottom: 0.5rem;
+}
+
+.trix-content a {
+  color: #c2412d;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.trix-content ul {
+  list-style: disc;
+  padding-left: 1.3rem;
+  margin: 0.45rem 0;
+}
+
+.trix-content ol {
+  list-style: decimal;
+  padding-left: 1.3rem;
+  margin: 0.45rem 0;
+}
+
+.trix-content li {
+  margin-left: 0;
+  margin-bottom: 0.25rem;
+}
+
+.trix-content blockquote {
+  border-left: 2.5px solid #c2412d;
+  padding-left: 0.85rem;
+  color: #544e43;
+  font-style: italic;
+  margin: 0.7rem 0;
+}
+
+.trix-content figure.attachment {
+  margin: 0.75rem 0;
+}
+
+.trix-content figure.attachment img {
+  border-radius: 0.5rem;
+  max-height: 300px;
+  width: 100%;
+  object-fit: cover;
+  cursor: zoom-in;
+}
+
+.trix-content .attachment__size,
+.trix-content .attachment__name {
+  display: none;
+}

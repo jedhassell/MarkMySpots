@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full antialiased">
+  <head>
+    <title><%= content_for(:title) || "Mark My Spots — Share Interactive Maps" %></title>
+    <% og_title = content_for(:og_title) || content_for(:title) || "Mark My Spots — Share Interactive Maps" %>
+    <% og_description = content_for(:og_description) || "Curate and share custom maps with rich notes and photo galleries — no account required." %>
+    <% og_image = content_for(:og_image) || "#{request.base_url}/og-preview-sf.jpg" %>
+    <meta name="description" content="<%= og_description %>">
+    <meta property="og:site_name" content="Mark My Spots">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="<%= request.original_url %>">
+    <meta property="og:title" content="<%= og_title %>">
+    <meta property="og:description" content="<%= og_description %>">
+    <meta property="og:image" content="<%= og_image %>">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="<%= og_title %>">
+    <meta name="twitter:description" content="<%= og_description %>">
+    <meta name="twitter:image" content="<%= og_image %>">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="application-name" content="Mark My Spots">
+    <meta name="mobile-web-app-capable" content="yes">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+    <%= yield :head %>
+
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="icon" href="/apple-touch-icon.png?v=sf" type="image/png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=sf">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
+    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags %>
+  </head>
+
+  <body class="h-full bg-[#F5F1E8] text-[#151A1E] selection:bg-[#C2412D]/15 selection:text-[#151A1E]">
+    <% if flash[:notice].present? || flash[:alert].present? %>
+      <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[2000] flex flex-col gap-2 max-w-md w-[calc(100vw-2rem)] pointer-events-none" data-controller="toast">
+        <% if flash[:notice].present? %>
+          <div class="pointer-events-auto flex items-center gap-3 rounded-lg bg-[#151A1E] text-[#FCFBF7] px-4 py-2.5 shadow-lg border border-white/10 transition duration-300" data-toast-target="item">
+            <svg class="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+            <p class="text-sm font-medium leading-snug flex-1"><%= flash[:notice] %></p>
+            <button type="button" data-action="toast#dismiss" class="text-slate-400 hover:text-white transition cursor-pointer" aria-label="Dismiss">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+        <% end %>
+        <% if flash[:alert].present? %>
+          <div class="pointer-events-auto flex items-center gap-3 rounded-lg bg-[#C2412D] text-white px-4 py-2.5 shadow-lg transition duration-300" data-toast-target="item">
+            <svg class="w-4 h-4 text-white/90 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
+            <p class="text-sm font-medium leading-snug flex-1"><%= flash[:alert] %></p>
+            <button type="button" data-action="toast#dismiss" class="text-white/80 hover:text-white transition cursor-pointer" aria-label="Dismiss">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+
+    <%= yield %>
+  </body>
+</html>

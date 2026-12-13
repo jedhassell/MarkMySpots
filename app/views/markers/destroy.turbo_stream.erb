@@ -1,0 +1,22 @@
+<%= turbo_stream.update "marker_panel", "" %>
+
+<%= turbo_stream.remove dom_id(@marker, :card) %>
+
+<%= turbo_stream.update "markers_count" do %>
+  <%= pluralize(@map.markers.count, "spot") %>
+<% end %>
+
+<% if @map.markers.count.zero? %>
+  <%= turbo_stream.replace "markers_empty_state" do %>
+    <div id="markers_empty_state" class="text-center py-10 px-4">
+      <p class="text-sm font-semibold text-[#2B2721]">No spots yet</p>
+      <p class="text-xs text-[#6B6456] mt-1">Search above, click <strong>Add Spot</strong>, or double-click anywhere on the map.</p>
+    </div>
+  <% end %>
+<% end %>
+
+<%= turbo_stream.append "map_sync" do %>
+  <div data-controller="map-event"
+       data-map-event-action-value="delete"
+       data-map-event-marker-id-value="<%= @marker_id %>"></div>
+<% end %>

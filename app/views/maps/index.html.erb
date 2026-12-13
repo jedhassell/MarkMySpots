@@ -1,0 +1,150 @@
+<% content_for :title, "Mark My Spots — Share Interactive Maps, No Account Required" %>
+
+<div class="mms-grid-bg min-h-screen relative overflow-hidden">
+  <!-- Top Navigation -->
+  <header class="relative z-10 max-w-6xl mx-auto px-4 sm:px-8 py-3 sm:pt-5 sm:pb-4 border-b border-[#D5CCB9] flex items-center justify-between gap-3">
+    <a href="<%= root_path %>" class="flex items-center gap-2 sm:gap-2.5 group">
+      <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-md bg-[#151A1E] text-[#FCFBF7] flex items-center justify-center group-hover:bg-[#C2412D] transition">
+        <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 2C7.58 2 4 5.58 4 10c0 5.25 8 12 8 12s8-6.75 8-12c0-4.42-3.58-8-8-8z"/>
+          <circle cx="12" cy="10" r="2.75" fill="currentColor"/>
+        </svg>
+      </div>
+      <span class="font-editorial mms-brand-text text-[#151A1E]">Mark My Spots</span>
+    </a>
+
+    <% if @example_map.present? %>
+      <%= link_to map_path(@example_map.slug), class: "inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-4 sm:py-2 rounded-md text-xs sm:text-sm font-semibold text-[#151A1E] bg-[#FCFBF7] hover:bg-[#151A1E] hover:text-[#FCFBF7] border border-[#C9BFA9] hover:border-[#151A1E] transition group" do %>
+        <span>Example Map</span>
+        <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#C2412D] group-hover:text-[#E88473] transition" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/></svg>
+      <% end %>
+    <% end %>
+  </header>
+
+  <!-- Hero Section (Mobile: Headline -> Create Card -> Pitch | Desktop: 2-Column) -->
+  <main class="relative z-10 max-w-6xl mx-auto px-4 sm:px-8 pt-5 sm:pt-10 pb-14 sm:pb-20">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 lg:gap-x-10 lg:gap-y-6 items-start">
+      <!-- Headline (Top on mobile, top-left on desktop) -->
+      <div class="lg:col-span-6 lg:col-start-1 lg:row-start-1 lg:self-end space-y-4">
+        <div class="hidden lg:block font-mono-label text-[0.72rem] uppercase tracking-[0.12em] text-[#6B6456]">
+          Zero accounts · Instant sharing · Rich media pins
+        </div>
+
+        <h1 class="font-editorial mms-hero-h1 text-[#151A1E]">
+          Curate and share your favorite places —
+          <span class="mms-accent-underline">no account required.</span>
+        </h1>
+      </div>
+
+      <!-- Create Map Card (Above the fold on mobile, right column on desktop) -->
+      <div class="lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:row-span-2 lg:self-center">
+        <div class="bg-[#FCFBF7] rounded-lg p-5 sm:p-8 border border-[#CFC6B4] shadow-[5px_5px_0_#E4DCCB] sm:shadow-[6px_6px_0_#E4DCCB]" data-controller="create-map">
+          <div class="mb-4 sm:mb-6">
+            <h2 class="font-editorial mms-card-h2 leading-tight text-[#151A1E]">Create a new map</h2>
+            <p class="text-xs sm:text-sm text-[#645D50] mt-1">Ready to share immediately. Edit with your map key anytime.</p>
+          </div>
+
+          <% if @map.errors.any? %>
+            <div class="mb-4 sm:mb-5 rounded-md bg-rose-50 p-3.5 sm:p-4 border border-rose-200 text-sm text-rose-800">
+              <p class="font-semibold mb-1">Please check the fields below:</p>
+              <ul class="list-disc pl-5 space-y-0.5">
+                <% @map.errors.full_messages.each do |msg| %>
+                  <li><%= msg %></li>
+                <% end %>
+              </ul>
+            </div>
+          <% end %>
+
+          <%= form_with model: @map, url: maps_path, class: "space-y-3.5 sm:space-y-4" do |f| %>
+            <div>
+              <%= f.label :title, "Map Title", class: "block text-[0.78rem] font-semibold tracking-[0.02em] text-[#2B2721] mb-1.5" %>
+              <%= f.text_field :title,
+                  required: true,
+                  autofocus: true,
+                  placeholder: "e.g. Tokyo Coffee & Ramen Tour",
+                  class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 sm:px-4 py-2.5 text-base sm:text-sm text-[#151A1E] placeholder:text-[#9A9282] focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
+            </div>
+
+            <div class="rounded-md bg-[#F5F1E8] p-3.5 sm:p-4 border border-[#DCD4C3] space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <%= f.label :edit_secret, "Map Key", class: "text-[0.78rem] font-semibold tracking-[0.02em] text-[#2B2721]" %>
+                <button type="button"
+                        data-action="create-map#generateSecret"
+                        class="font-mono-label text-[11px] font-medium text-[#C2412D] hover:text-white bg-[#FCFBF7] hover:bg-[#C2412D] border border-[#D5CCB9] hover:border-[#C2412D] px-2.5 py-1 rounded transition cursor-pointer">
+                  Generate Key
+                </button>
+              </div>
+              <%= f.text_field :edit_secret,
+                  autocomplete: "off",
+                  placeholder: "Optional — leave blank so anyone can edit",
+                  data: { create_map_target: "secret" },
+                  class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 py-2 text-base sm:text-sm font-mono text-[#151A1E] placeholder:font-sans placeholder:text-sm placeholder:text-[#9A9282] focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
+              <p class="text-xs text-[#645D50] leading-relaxed">
+                A password for editing this map. Anyone with the link can view it, while only people with the Map Key can add or edit spots.
+              </p>
+            </div>
+
+            <div class="pt-0.5 sm:pt-1">
+              <%= f.submit "Create Map & Start Pinning",
+                  data: { turbo_submits_with: "Creating map..." },
+                  class: "w-full rounded-md bg-[#C2412D] hover:bg-[#A53422] text-white font-semibold py-3 px-5 text-sm transition cursor-pointer" %>
+            </div>
+          <% end %>
+        </div>
+      </div>
+
+      <!-- Pitch + CTA + Stats (Below card on mobile, bottom-left on desktop) -->
+      <div class="lg:col-span-6 lg:col-start-1 lg:row-start-2 space-y-5 pt-1 lg:pt-0">
+        <p class="text-[0.95rem] sm:text-[1.02rem] text-[#4A453B] leading-relaxed max-w-xl">
+          Create a custom map in seconds for road trips, neighborhood food guides, or travel notes. Add rich formatted stories and photos to every pin, share the link with anyone, and hand out your map key only to collaborators.
+        </p>
+
+        <div class="flex flex-wrap items-center gap-4 sm:gap-5 pt-1">
+          <% if @example_map.present? %>
+            <%= link_to map_path(@example_map.slug), class: "inline-flex items-center gap-2 px-5 py-3 rounded-md text-sm font-semibold text-[#FCFBF7] bg-[#151A1E] hover:bg-[#273038] transition" do %>
+              <svg class="w-4 h-4 text-[#C2412D]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+              View Live Example Map
+            <% end %>
+          <% end %>
+
+          <div class="font-mono-label flex items-center gap-3 text-[0.78rem] text-[#6B6456]">
+            <span class="inline-flex items-center gap-1.5">
+              <strong class="text-[#151A1E] font-semibold"><%= number_with_delimiter(@total_maps) %></strong> maps
+            </span>
+            <span class="text-[#C9BFA9]">•</span>
+            <span class="inline-flex items-center gap-1.5">
+              <strong class="text-[#151A1E] font-semibold"><%= number_with_delimiter(@total_markers) %></strong> spots pinned
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Feature Highlights -->
+    <section class="mt-10 sm:mt-16 grid md:grid-cols-3 bg-[#FCFBF7] border-y border-[#CFC6B4] divide-y md:divide-y-0 md:divide-x divide-[#E3DCCD]">
+      <div class="p-5 sm:p-7">
+        <div class="font-mono-label text-xs font-semibold tracking-widest text-[#C2412D] mb-2.5 sm:mb-3">01</div>
+        <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">Shareable Map Key</h3>
+        <p class="text-sm text-[#544E43] mt-1.5 leading-relaxed">
+          Anyone with the link can explore your map. Set a Map Key to keep editing private, or share a one-click edit link with friends — no accounts needed.
+        </p>
+      </div>
+
+      <div class="p-5 sm:p-7">
+        <div class="font-mono-label text-xs font-semibold tracking-widest text-[#C2412D] mb-2.5 sm:mb-3">02</div>
+        <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">Rich Notes &amp; Photos</h3>
+        <p class="text-sm text-[#544E43] mt-1.5 leading-relaxed">
+          Add formatted notes, tips, links, and multi-photo galleries to every spot, with a clean full-screen lightbox for viewing images.
+        </p>
+      </div>
+
+      <div class="p-5 sm:p-7">
+        <div class="font-mono-label text-xs font-semibold tracking-widest text-[#C2412D] mb-2.5 sm:mb-3">03</div>
+        <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">Search, Drop &amp; Drag Pins</h3>
+        <p class="text-sm text-[#544E43] mt-1.5 leading-relaxed">
+          Search for places near your current view, double-click to drop a pin, drag to fine-tune, color-code your spots, and switch map styles anytime.
+        </p>
+      </div>
+    </section>
+  </main>
+</div>

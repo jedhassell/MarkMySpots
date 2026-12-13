@@ -1,0 +1,79 @@
+<% color = marker.color_meta %>
+<div class="h-full flex flex-col overflow-hidden" data-marker-detail-id="<%= marker.id %>">
+  <!-- Header -->
+  <div class="px-5 py-4 border-b border-[#E3DCCD] flex items-start justify-between gap-3 bg-[#F5F1E8]">
+    <div class="flex items-start gap-3 min-w-0">
+      <span class="w-3.5 h-3.5 rounded-full shrink-0 mt-2 ring-2 ring-white shadow-xs" style="background-color: <%= color[:hex] %>"></span>
+      <div class="min-w-0">
+        <h2 class="font-editorial mms-panel-h2 text-[#151A1E] leading-tight break-words"><%= marker.title %></h2>
+        <% if marker.address.present? %>
+          <p class="text-xs text-[#6B6456] mt-0.5 break-words"><%= marker.address %></p>
+        <% end %>
+      </div>
+    </div>
+
+    <button type="button"
+            data-action="map#closePanel"
+            class="w-8 h-8 rounded-md text-[#6B6456] hover:text-[#151A1E] hover:bg-[#E9E2D3] flex items-center justify-center shrink-0 transition cursor-pointer"
+            aria-label="Close panel">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <!-- Body -->
+  <div class="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+    <!-- Photo Gallery -->
+    <% if marker.photos.attached? %>
+      <% photo_urls = marker.photos.map { |p| url_for(p) } %>
+      <div class="<%= marker.photos.size == 1 ? '' : 'grid grid-cols-2 gap-2' %>">
+        <% marker.photos.each_with_index do |photo, idx| %>
+          <button type="button"
+                  data-action="lightbox#open"
+                  data-lightbox-urls-param="<%= photo_urls.to_json %>"
+                  data-lightbox-index-param="<%= idx %>"
+                  class="group relative block w-full overflow-hidden rounded-md bg-[#EDE7DA] border border-[#E3DCCD] cursor-zoom-in <%= marker.photos.size == 1 ? 'aspect-[16/10]' : 'aspect-square' %>">
+            <%= image_tag photo.variant(resize_to_fill: [640, 480]),
+                class: "w-full h-full object-cover group-hover:scale-105 transition duration-300",
+                alt: "#{marker.title} photo #{idx + 1}" %>
+          </button>
+        <% end %>
+      </div>
+    <% end %>
+
+    <!-- Rich Text Notes -->
+    <% if marker.content.present? %>
+      <div class="prose prose-sm max-w-none" data-action="click->lightbox#openFromRichText">
+        <%= marker.content %>
+      </div>
+    <% else %>
+      <p class="text-sm text-[#8A8273] italic">No notes yet.</p>
+    <% end %>
+
+    <!-- Directions Link -->
+    <div class="pt-3 border-t border-[#E6DFD2] flex items-center">
+      <a href="<%= marker.google_maps_url %>" target="_blank" rel="noopener noreferrer"
+         class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md bg-white hover:bg-[#F2EDE2] px-3 py-2 text-xs font-medium text-[#2B2721] border border-[#D5CCB9] transition">
+        Open in Google Maps
+        <svg class="w-3 h-3 text-[#6B6456]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+      </a>
+    </div>
+  </div>
+
+  <!-- Footer Actions (Edit Mode) -->
+  <% if can_edit %>
+    <div class="px-5 py-3 border-t border-[#E3DCCD] bg-[#F5F1E8] flex items-center justify-between gap-2">
+      <%= link_to edit_map_marker_path(map.slug, marker),
+          data: { turbo_frame: "marker_panel" },
+          class: "flex-1 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#151A1E] hover:bg-[#2B333B] text-white text-xs font-semibold py-2 px-4 transition" do %>
+        Edit
+      <% end %>
+
+      <%= button_to map_marker_path(map.slug, marker),
+          method: :delete,
+          form: { data: { turbo_confirm: "Delete '#{marker.title}' from this map?" } },
+          class: "inline-flex items-center justify-center rounded-md bg-white hover:bg-rose-50 text-[#C2412D] border border-[#D5CCB9] text-xs font-semibold py-2 px-3.5 transition cursor-pointer" do %>
+        Delete
+      <% end %>
+    </div>
+  <% end %>
+</div>

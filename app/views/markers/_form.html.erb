@@ -1,0 +1,116 @@
+<div class="h-full flex flex-col overflow-hidden">
+  <!-- Header -->
+  <div class="px-5 py-3.5 border-b border-[#E3DCCD] flex items-center justify-between gap-3 bg-[#F5F1E8]">
+    <h2 class="font-editorial mms-panel-h2 text-[#151A1E]"><%= marker.new_record? ? "New spot" : "Edit spot" %></h2>
+    <button type="button"
+            data-action="map#closePanel"
+            class="w-8 h-8 rounded-md text-[#6B6456] hover:text-[#151A1E] hover:bg-[#E9E2D3] flex items-center justify-center transition cursor-pointer"
+            aria-label="Close form">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <!-- Streamlined 4-Section Form -->
+  <%= form_with model: marker,
+      url: marker.new_record? ? map_markers_path(map.slug) : map_marker_path(map.slug, marker),
+      class: "flex-1 flex flex-col overflow-hidden",
+      data: { controller: "photo-preview" } do |f| %>
+    <%= f.hidden_field :latitude %>
+    <%= f.hidden_field :longitude %>
+
+    <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+      <% if marker.errors.any? %>
+        <div class="rounded-md bg-rose-50 p-3 border border-rose-200 text-xs text-rose-800">
+          <ul class="list-disc pl-4 space-y-0.5">
+            <% marker.errors.full_messages.each do |msg| %>
+              <li><%= msg %></li>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
+
+      <!-- 1. Name & Address -->
+      <div class="space-y-2.5">
+        <div>
+          <%= f.label :title, "Name", class: "block text-xs font-semibold text-[#2B2721] mb-1" %>
+          <%= f.text_field :title,
+              required: true,
+              autofocus: true,
+              placeholder: "e.g. Tartine Bakery",
+              class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3 py-2 text-sm text-[#151A1E] placeholder:text-[#9A9282] focus:border-[#151A1E] outline-none transition" %>
+        </div>
+
+        <div>
+          <%= f.label :address, "Address (optional)", class: "block text-xs font-semibold text-[#2B2721] mb-1" %>
+          <%= f.text_field :address,
+              placeholder: "Street or neighborhood",
+              class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3 py-1.5 text-xs text-[#2B2721] placeholder:text-[#9A9282] focus:border-[#151A1E] outline-none transition" %>
+        </div>
+      </div>
+
+      <!-- 2. Pin Color (Compact 6-Swatch Row) -->
+      <div>
+        <span class="block text-xs font-semibold text-[#2B2721] mb-1.5">Pin color</span>
+        <div class="flex items-center gap-2.5">
+          <% %w[coral amber emerald sky indigo slate].each do |key| %>
+            <% meta = Marker::COLORS[key] %>
+            <label class="cursor-pointer" title="<%= meta[:name] %>">
+              <%= f.radio_button :color, key, class: "sr-only peer" %>
+              <span class="block w-6 h-6 rounded-full transition ring-2 ring-offset-2 ring-offset-[#FCFBF7] ring-transparent peer-checked:ring-[#151A1E] peer-checked:scale-110"
+                    style="background-color: <%= meta[:hex] %>"></span>
+            </label>
+          <% end %>
+        </div>
+      </div>
+
+      <!-- 3. Rich Text Notes (Trimmed Trix Toolbar) -->
+      <div>
+        <%= f.label :content, "Notes", class: "block text-xs font-semibold text-[#2B2721] mb-1" %>
+        <%= f.rich_text_area :content, placeholder: "Tips, favorite dishes, links..." %>
+      </div>
+
+      <!-- 4. Photos -->
+      <div class="space-y-2.5">
+        <span class="block text-xs font-semibold text-[#2B2721]">Photos</span>
+
+        <% if marker.persisted? && marker.photos.attached? %>
+          <div class="grid grid-cols-3 gap-2">
+            <% marker.photos.each do |photo| %>
+              <div class="relative rounded-md overflow-hidden bg-[#EDE7DA] aspect-square">
+                <%= image_tag photo.variant(resize_to_fill: [200, 200]), class: "w-full h-full object-cover" %>
+                <label class="absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 rounded bg-[#151A1E]/85 text-white text-[10px] font-medium px-1.5 py-0.5 cursor-pointer hover:bg-[#C2412D] transition">
+                  <input type="checkbox" name="remove_photo_ids[]" value="<%= photo.id %>" class="rounded border-white/50 text-[#C2412D]">
+                  <span>Remove</span>
+                </label>
+              </div>
+            <% end %>
+          </div>
+        <% end %>
+
+        <label class="flex items-center justify-center gap-2 rounded-md border border-dashed border-[#BFB5A1] hover:border-[#151A1E] bg-white px-4 py-3 text-center cursor-pointer transition">
+          <svg class="w-4 h-4 text-[#6B6456]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          <span class="text-xs font-medium text-[#2B2721]">Add photos</span>
+          <%= f.file_field :photos,
+              multiple: true,
+              accept: "image/png,image/jpeg,image/webp,image/gif",
+              data: { photo_preview_target: "input", action: "change->photo-preview#preview" },
+              class: "sr-only" %>
+        </label>
+
+        <div data-photo-preview-target="list" class="hidden grid grid-cols-3 gap-2"></div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="px-5 py-3 border-t border-[#E3DCCD] bg-[#F5F1E8] flex items-center justify-end gap-2">
+      <% if marker.persisted? %>
+        <%= link_to "Cancel", map_marker_path(map.slug, marker), data: { turbo_frame: "marker_panel" }, class: "px-3.5 py-2 rounded-md text-xs font-medium text-[#544E43] hover:bg-[#E9E2D3] transition" %>
+      <% else %>
+        <button type="button" data-action="map#closePanel" class="px-3.5 py-2 rounded-md text-xs font-medium text-[#544E43] hover:bg-[#E9E2D3] transition cursor-pointer">Cancel</button>
+      <% end %>
+      <%= f.submit(marker.new_record? ? "Save Spot" : "Update Spot",
+          data: { turbo_submits_with: "Saving..." },
+          class: "px-4 py-2 rounded-md bg-[#C2412D] hover:bg-[#A63523] text-white text-xs font-semibold transition cursor-pointer") %>
+    </div>
+  <% end %>
+</div>

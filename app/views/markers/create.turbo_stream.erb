@@ -1,0 +1,21 @@
+<%= turbo_stream.update "marker_panel" do %>
+  <%= render "markers/detail", map: @map, marker: @marker, can_edit: @can_edit %>
+<% end %>
+
+<%= turbo_stream.prepend "markers_list" do %>
+  <%= render "markers/card", marker: @marker %>
+<% end %>
+
+<%= turbo_stream.update "markers_count" do %>
+  <%= pluralize(@map.markers.count, "spot") %>
+<% end %>
+
+<%= turbo_stream.replace "markers_empty_state" do %>
+  <div id="markers_empty_state" class="hidden"></div>
+<% end %>
+
+<%= turbo_stream.append "map_sync" do %>
+  <div data-controller="map-event"
+       data-map-event-action-value="upsert"
+       data-map-event-marker-value="<%= @marker.to_map_json.to_json %>"></div>
+<% end %>

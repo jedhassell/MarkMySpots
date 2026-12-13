@@ -1,0 +1,363 @@
+<% content_for :title, "#{@map.title} — Mark My Spots" %>
+<% content_for :og_title, @map.title %>
+<% content_for :og_description, (@map.description.presence || "Explore #{pluralize(@markers.size, 'pinned spot')} on Mark My Spots.") %>
+<% content_for :og_image, map_preview_url(@map.slug, v: @map.preview_cache_key) %>
+
+<div
+  class="relative h-screen w-screen overflow-hidden bg-[#E5DFD3]"
+  data-controller="map search sidebar modal lightbox"
+  data-map-slug-value="<%= @map.slug %>"
+  data-map-basemap-value="<%= @map.basemap %>"
+  data-map-can-edit-value="<%= @can_edit %>"
+  data-map-markers-value="<%= @markers.map(&:to_map_json).to_json %>"
+  data-map-new-marker-url-value="<%= new_map_marker_path(@map.slug) %>"
+  data-map-reverse-geocode-url-value="<%= geocode_reverse_path %>"
+  data-search-url-value="<%= geocode_search_path %>"
+  data-action="map-event:sync->map#handleSync map:panel-opened->sidebar#closeOnMobile map:viewport-changed->search#updateViewport search:selected->map#handleSearchResult click@window->search#handleOutsideClick keydown.esc@window->lightbox#close keydown.left@window->lightbox#prev keydown.right@window->lightbox#next keydown.esc@window->modal#closeAll"
+>
+  <!-- Full-Bleed Leaflet Map Canvas -->
+  <div id="leaflet-map" data-map-target="canvas" class="absolute inset-0 z-0"></div>
+
+  <!-- Hidden Turbo Stream -> Leaflet sync bridge -->
+  <div id="map_sync" class="hidden"></div>
+
+  <!-- Clean 3-Group Top Bar -->
+  <header class="fixed top-0 left-0 right-0 z-[1000] bg-[#F5F1E8]/96 backdrop-blur-md border-b border-[#D5CCB9] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2.5 min-h-[56px]">
+    <!-- Group 1 (Left): Brand + Map Title + Spots List Button -->
+    <div class="flex items-center gap-2 min-w-0 max-w-[60%] sm:max-w-xs lg:max-w-sm">
+      <%= link_to root_path, title: "Mark My Spots Home", class: "w-8 h-8 rounded-md bg-[#151A1E] hover:bg-[#C2412D] text-[#FCFBF7] flex items-center justify-center shrink-0 transition" do %>
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 2C7.58 2 4 5.58 4 10c0 5.25 8 12 8 12s8-6.75 8-12c0-4.42-3.58-8-8-8z"/>
+          <circle cx="12" cy="10" r="2.75" fill="currentColor"/>
+        </svg>
+      <% end %>
+
+      <h1 class="font-editorial mms-map-h1 text-[#151A1E] truncate leading-none"><%= @map.title %></h1>
+
+      <button type="button"
+              data-action="sidebar#toggle"
+              title="Toggle spots list"
+              class="inline-flex items-center gap-1.5 rounded-md bg-[#FCFBF7] hover:bg-[#EDE7DA] border border-[#CFC6B4] px-2.5 py-1 text-xs font-medium text-[#3D3830] shrink-0 transition cursor-pointer">
+        <svg class="w-3.5 h-3.5 text-[#6B6456]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        <span id="markers_count" class="font-mono-label text-[11px]"><%= pluralize(@markers.size, "spot") %></span>
+      </button>
+    </div>
+
+    <!-- Group 2 (Center): Place Search -->
+    <div data-search-target="container" class="relative flex-1 min-w-[200px] max-w-md order-3 md:order-2">
+      <div class="flex items-center bg-[#FCFBF7] rounded-md border border-[#CFC6B4] px-3 py-1.5 focus-within:border-[#151A1E] focus-within:ring-2 focus-within:ring-[#151A1E]/10 transition">
+        <svg class="w-4 h-4 text-[#8A8273] shrink-0 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input
+          type="text"
+          placeholder="Search places..."
+          autocomplete="off"
+          data-search-target="input"
+          data-action="input->search#query focus->search#showResults"
+          class="w-full bg-transparent text-sm text-[#151A1E] placeholder:text-[#9A9282] outline-none"
+        >
+        <button type="button"
+                data-search-target="clearBtn"
+                data-action="search#clear"
+                class="hidden text-[#8A8273] hover:text-[#151A1E] ml-1.5 cursor-pointer"
+                aria-label="Clear search">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div data-search-target="results"
+           class="hidden absolute left-0 right-0 mt-1.5 bg-[#FCFBF7] rounded-md shadow-xl border border-[#CFC6B4] overflow-hidden divide-y divide-[#ECE6D9] max-h-72 overflow-y-auto">
+      </div>
+    </div>
+
+    <!-- Group 3 (Right): Primary Action + Share + Overflow Menu -->
+    <div class="flex items-center gap-2 order-2 md:order-3">
+      <% if @can_edit %>
+        <button type="button"
+                data-map-target="dropPinBtn"
+                data-action="map#toggleDropPinMode"
+                class="inline-flex items-center gap-1.5 rounded-md bg-[#C2412D] hover:bg-[#A63523] text-white text-xs sm:text-sm font-semibold px-3 py-1.5 transition cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+          <span data-map-target="dropPinLabel">Add Spot</span>
+        </button>
+      <% else %>
+        <button type="button"
+                data-action="modal#open"
+                data-modal-name-param="unlock"
+                class="inline-flex items-center gap-1.5 rounded-md bg-[#151A1E] hover:bg-[#2B333B] text-[#FCFBF7] text-xs sm:text-sm font-semibold px-3 py-1.5 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-[#E88473]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span>Unlock</span>
+        </button>
+      <% end %>
+
+      <button type="button"
+              data-action="modal#open"
+              data-modal-name-param="share"
+              class="inline-flex items-center gap-1.5 rounded-md bg-[#FCFBF7] hover:bg-[#EDE7DA] border border-[#CFC6B4] text-[#151A1E] text-xs sm:text-sm font-semibold px-3 py-1.5 transition cursor-pointer">
+        <span>Share</span>
+      </button>
+
+      <% if @can_edit %>
+        <div class="relative" data-controller="dropdown" data-action="click@window->dropdown#handleOutsideClick keydown.esc@window->dropdown#close">
+          <button type="button"
+                  data-action="dropdown#toggle"
+                  title="Map options"
+                  aria-label="Map options"
+                  class="w-8 h-8 rounded-md bg-[#FCFBF7] hover:bg-[#EDE7DA] border border-[#CFC6B4] text-[#3D3830] flex items-center justify-center transition cursor-pointer">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>
+          </button>
+
+          <div data-dropdown-target="menu" class="hidden absolute right-0 mt-1.5 w-48 rounded-md bg-[#FCFBF7] border border-[#CFC6B4] shadow-lg py-1 z-[1100]">
+            <button type="button"
+                    data-action="dropdown#close modal#open"
+                    data-modal-name-param="settings"
+                    class="w-full text-left px-3.5 py-2 text-xs font-medium text-[#151A1E] hover:bg-[#F2EDE2] flex items-center gap-2 cursor-pointer">
+              <svg class="w-3.5 h-3.5 text-[#6B6456]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              Map settings
+            </button>
+
+            <% if @map.secret_protected? %>
+              <%= button_to lock_map_path(@map.slug), method: :delete, class: "w-full text-left px-3.5 py-2 text-xs font-medium text-[#151A1E] hover:bg-[#F2EDE2] flex items-center gap-2 cursor-pointer" do %>
+                <svg class="w-3.5 h-3.5 text-[#1F4E3D]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                Lock (preview read-only)
+              <% end %>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  </header>
+
+  <!-- Drop-Pin Mode Pill -->
+  <div data-map-target="dropPinHint"
+       class="hidden fixed top-28 md:top-[68px] left-1/2 -translate-x-1/2 z-[1000] bg-[#151A1E] text-[#FCFBF7] text-xs font-medium px-4 py-2 rounded-full shadow-lg flex items-center gap-3">
+    <span class="w-2 h-2 rounded-full bg-[#C2412D]"></span>
+    <span>Click anywhere on the map to drop a spot</span>
+    <button type="button" data-action="map#toggleDropPinMode" class="text-slate-300 hover:text-white underline cursor-pointer">Cancel</button>
+  </div>
+
+  <!-- Floating Bottom-Right Map Utilities (Fit All + Basemap Layers) -->
+  <div class="fixed bottom-[106px] right-[10px] z-[800] flex flex-col gap-1.5">
+    <button type="button"
+            data-action="map#fitAll"
+            title="Fit all spots"
+            aria-label="Fit all spots"
+            class="w-[38px] h-[38px] rounded-lg bg-[#FCFBF7] hover:bg-[#F2EDE2] border border-[#CFC6B4] shadow-sm text-[#151A1E] flex items-center justify-center transition cursor-pointer">
+      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+    </button>
+
+    <div class="relative" data-controller="dropdown" data-action="click@window->dropdown#handleOutsideClick keydown.esc@window->dropdown#close">
+      <button type="button"
+              data-action="dropdown#toggle"
+              title="Map style"
+              aria-label="Map style"
+              class="w-[38px] h-[38px] rounded-lg bg-[#FCFBF7] hover:bg-[#F2EDE2] border border-[#CFC6B4] shadow-sm text-[#151A1E] flex items-center justify-center transition cursor-pointer">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+      </button>
+
+      <div data-dropdown-target="menu" class="hidden absolute right-11 bottom-0 w-36 rounded-lg bg-[#FCFBF7] border border-[#CFC6B4] shadow-xl py-1 z-[1100]">
+        <% Map::BASEMAPS.each do |key, meta| %>
+          <button type="button"
+                  data-map-target="basemapOption"
+                  data-basemap-key="<%= key %>"
+                  data-action="map#selectBasemap dropdown#close"
+                  class="w-full text-left px-3 py-1.5 text-xs font-medium flex items-center justify-between hover:bg-[#F2EDE2] transition cursor-pointer <%= @map.basemap == key ? 'text-[#C2412D] font-semibold' : 'text-[#2B2721]' %>">
+            <span><%= meta[:label] %></span>
+            <% if @map.basemap == key %>
+              <span class="w-1.5 h-1.5 rounded-full bg-[#C2412D]" data-active-dot></span>
+            <% end %>
+          </button>
+        <% end %>
+      </div>
+    </div>
+  </div>
+
+  <!-- Left Collapsible Spots Drawer (Starts Collapsed So Map Is Hero) -->
+  <aside
+    data-sidebar-target="drawer"
+    class="fixed top-[104px] md:top-[56px] bottom-0 left-0 z-[900] w-[calc(100vw-2rem)] sm:w-80 bg-[#FAF7F0] border-r border-[#D5CCB9] shadow-xl flex flex-col overflow-hidden transition-transform duration-250 -translate-x-[120%]"
+  >
+    <div class="p-3.5 border-b border-[#E3DCCD] space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-mono-label text-[11px] uppercase tracking-wider text-[#6B6456]">Spots</span>
+        <button type="button" data-action="sidebar#toggle" class="text-[#6B6456] hover:text-[#151A1E] cursor-pointer" aria-label="Close spots list">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <% if @map.description.present? %>
+        <p class="text-xs text-[#544E43] leading-relaxed"><%= @map.description %></p>
+      <% end %>
+
+      <div class="relative">
+        <svg class="w-3.5 h-3.5 text-[#8A8273] absolute left-3 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input
+          type="text"
+          placeholder="Filter spots..."
+          data-sidebar-target="filterInput"
+          data-action="input->sidebar#filter"
+          class="w-full rounded-md bg-white border border-[#D5CCB9] pl-8 pr-3 py-1.5 text-xs text-[#151A1E] placeholder:text-[#9A9282] focus:border-[#151A1E] outline-none transition"
+        >
+      </div>
+    </div>
+
+    <!-- Scrollable Marker Cards -->
+    <div id="markers_list" class="flex-1 overflow-y-auto p-3 space-y-2">
+      <% if @markers.any? %>
+        <%= render partial: "markers/card", collection: @markers, as: :marker %>
+      <% end %>
+      <div id="markers_empty_state" class="<%= 'hidden' if @markers.any? %> text-center py-10 px-4">
+        <p class="text-sm font-semibold text-[#2B2721]">No spots yet</p>
+        <p class="text-xs text-[#6B6456] mt-1">
+          <% if @can_edit %>
+            Search above, click <strong>Add Spot</strong>, or double-click anywhere on the map.
+          <% else %>
+            Unlock this map to start adding spots.
+          <% end %>
+        </p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Spot Detail / Editor Drawer -->
+  <section
+    data-map-target="panelWrapper"
+    class="hidden fixed top-[104px] md:top-[56px] bottom-0 right-0 z-[950] w-full sm:w-[26rem] bg-[#FCFBF7] border-l border-[#D5CCB9] shadow-2xl flex flex-col overflow-hidden"
+  >
+    <turbo-frame id="marker_panel" data-map-target="panelFrame" data-action="turbo:frame-load->map#panelLoaded" class="h-full flex flex-col overflow-hidden"></turbo-frame>
+  </section>
+
+  <!-- Share Modal (2 Clear Links) -->
+  <div data-modal-target="dialog" data-modal-name="share" data-action="click->modal#backdropClose" class="hidden fixed inset-0 z-[1400] bg-[#151A1E]/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] max-w-md w-full p-6 shadow-2xl space-y-5" data-controller="clipboard">
+      <div class="flex items-center justify-between">
+        <h2 class="font-editorial mms-panel-h2 text-[#151A1E]">Share this map</h2>
+        <button type="button" data-action="modal#closeAll" class="text-[#6B6456] hover:text-[#151A1E] cursor-pointer" aria-label="Close">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="space-y-4">
+        <div class="space-y-1.5">
+          <label class="block text-xs font-semibold text-[#2B2721]">
+            <%= @map.secret_protected? ? "View-only link" : "Open link (anyone can edit)" %>
+          </label>
+          <div class="flex items-center gap-2">
+            <input type="text" readonly value="<%= map_url(@map.slug) %>" class="flex-1 rounded-md border border-[#CFC6B4] bg-white px-3 py-2 text-xs font-mono text-[#151A1E] outline-none">
+            <button type="button" data-action="clipboard#copy" data-clipboard-text-param="<%= map_url(@map.slug) %>" class="px-3.5 py-2 rounded-md bg-[#C2412D] hover:bg-[#A63523] text-white text-xs font-semibold transition cursor-pointer shrink-0">
+              Copy
+            </button>
+          </div>
+        </div>
+
+        <% if @map.secret_protected? %>
+          <div class="pt-3 border-t border-[#E3DCCD] space-y-1.5">
+            <label class="block text-xs font-semibold text-[#2B2721]">Create a 1-click edit link</label>
+            <div class="flex items-center gap-2">
+              <input type="text"
+                     placeholder="Paste map key..."
+                     data-clipboard-target="magicSecret"
+                     data-base-url="<%= map_url(@map.slug) %>"
+                     class="flex-1 rounded-md border border-[#CFC6B4] bg-white px-3 py-2 text-xs font-mono text-[#151A1E] outline-none focus:border-[#151A1E]">
+              <button type="button" data-action="clipboard#copyMagicLink" class="px-3.5 py-2 rounded-md bg-[#151A1E] hover:bg-[#2B333B] text-white text-xs font-semibold transition cursor-pointer shrink-0">
+                Copy Edit Link
+              </button>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unlock Modal -->
+  <div data-modal-target="dialog" data-modal-name="unlock" data-action="click->modal#backdropClose" class="hidden fixed inset-0 z-[1400] bg-[#151A1E]/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] max-w-sm w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="font-editorial mms-panel-h2 text-[#151A1E]">Unlock to edit</h2>
+        <button type="button" data-action="modal#closeAll" class="text-[#6B6456] hover:text-[#151A1E] cursor-pointer" aria-label="Close">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <%= form_with url: unlock_map_path(@map.slug), method: :post, class: "space-y-4" do |f| %>
+        <div>
+          <%= f.label :edit_secret, "Map Key", class: "block text-xs font-semibold text-[#2B2721] mb-1.5" %>
+          <%= f.text_field :edit_secret,
+              required: true,
+              autocomplete: "off",
+              placeholder: "Enter map key...",
+              class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 py-2 text-sm font-mono text-[#151A1E] focus:border-[#151A1E] outline-none" %>
+        </div>
+        <div class="flex items-center justify-end gap-2">
+          <button type="button" data-action="modal#closeAll" class="px-3.5 py-2 rounded-md text-xs font-medium text-[#544E43] hover:bg-[#EDE7DA] cursor-pointer">Cancel</button>
+          <%= f.submit "Unlock", class: "px-4 py-2 rounded-md bg-[#C2412D] hover:bg-[#A63523] text-white text-xs font-semibold transition cursor-pointer" %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+
+  <!-- Map Settings Modal (Edit Mode Only) -->
+  <% if @can_edit %>
+    <div data-modal-target="dialog" data-modal-name="settings" data-action="click->modal#backdropClose" class="hidden fixed inset-0 z-[1400] bg-[#151A1E]/45 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] max-w-md w-full p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between">
+          <h2 class="font-editorial mms-panel-h2 text-[#151A1E]">Map settings</h2>
+          <button type="button" data-action="modal#closeAll" class="text-[#6B6456] hover:text-[#151A1E] cursor-pointer" aria-label="Close">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <%= form_with model: @map, url: map_path(@map.slug), method: :patch, class: "space-y-4" do |f| %>
+          <div>
+            <%= f.label :title, "Title", class: "block text-xs font-semibold text-[#2B2721] mb-1" %>
+            <%= f.text_field :title, required: true, class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3 py-2 text-sm text-[#151A1E] focus:border-[#151A1E] outline-none" %>
+          </div>
+
+          <div>
+            <%= f.label :description, "Description", class: "block text-xs font-semibold text-[#2B2721] mb-1" %>
+            <%= f.text_area :description, rows: 2, class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3 py-2 text-sm text-[#151A1E] focus:border-[#151A1E] outline-none resize-none" %>
+          </div>
+
+          <div>
+            <%= f.label :basemap, "Default map style", class: "block text-xs font-semibold text-[#2B2721] mb-1" %>
+            <%= f.select :basemap, Map::BASEMAPS.map { |k, v| [v[:label], k] }, {}, class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3 py-2 text-sm text-[#151A1E] focus:border-[#151A1E] outline-none" %>
+          </div>
+
+          <div class="pt-3 border-t border-[#E3DCCD] space-y-2.5">
+            <div>
+              <%= f.label :edit_secret, (@map.secret_protected? ? "Change map key (blank keeps current)" : "Add a map key"), class: "block text-xs font-semibold text-[#2B2721] mb-1" %>
+              <%= f.text_field :edit_secret, value: "", autocomplete: "off", placeholder: "New map key...", class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3 py-2 text-xs font-mono text-[#151A1E] focus:border-[#151A1E] outline-none" %>
+            </div>
+
+            <% if @map.secret_protected? %>
+              <label class="flex items-center gap-2 text-xs text-[#544E43] cursor-pointer">
+                <%= f.check_box :remove_edit_secret, class: "rounded border-[#CFC6B4] text-[#C2412D] focus:ring-[#C2412D]" %>
+                <span>Remove map key (anyone with the link can edit)</span>
+              </label>
+            <% end %>
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" data-action="modal#closeAll" class="px-3.5 py-2 rounded-md text-xs font-medium text-[#544E43] hover:bg-[#EDE7DA] cursor-pointer">Cancel</button>
+            <%= f.submit "Save", class: "px-4 py-2 rounded-md bg-[#151A1E] hover:bg-[#2B333B] text-white text-xs font-semibold transition cursor-pointer" %>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+
+  <!-- Full-Screen Photo Lightbox -->
+  <div data-lightbox-target="overlay"
+       data-action="click->lightbox#backdropClose"
+       class="hidden fixed inset-0 z-[2000] bg-[#151A1E]/92 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8">
+    <button type="button" data-action="lightbox#close" class="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer" aria-label="Close photo">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+    </button>
+    <button type="button" data-lightbox-target="prevBtn" data-action="lightbox#prev" class="hidden absolute left-4 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer" aria-label="Previous photo">
+      <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <img data-lightbox-target="image" src="" alt="" class="max-h-[88vh] max-w-[90vw] rounded-lg shadow-2xl object-contain">
+    <button type="button" data-lightbox-target="nextBtn" data-action="lightbox#next" class="hidden absolute right-4 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer" aria-label="Next photo">
+      <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+    </button>
+  </div>
+</div>

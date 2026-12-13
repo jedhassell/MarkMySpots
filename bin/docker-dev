@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+rm -f tmp/pids/server.pid
+
+bundle check || bundle install
+./bin/rails db:prepare
+./bin/rails tailwindcss:build
+
+./bin/rails tailwindcss:watch &
+TAILWIND_PID=$!
+
+cleanup() {
+  kill "$TAILWIND_PID" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+exec ./bin/rails server -b 0.0.0.0 -p 3000
