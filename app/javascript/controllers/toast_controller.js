@@ -4,13 +4,14 @@ export default class extends Controller {
   static targets = ["item"]
 
   connect() {
-    this.timer = setTimeout(() => {
-      this.itemTargets.forEach((el) => this.fadeOut(el))
-    }, 4500)
+    this.timers = this.itemTargets.map((el) => {
+      const delay = el.dataset.toastKind === "alert" ? 9000 : 4500
+      return setTimeout(() => this.fadeOut(el), delay)
+    })
   }
 
   disconnect() {
-    clearTimeout(this.timer)
+    (this.timers || []).forEach((t) => clearTimeout(t))
   }
 
   dismiss(event) {
@@ -19,7 +20,8 @@ export default class extends Controller {
   }
 
   fadeOut(el) {
-    el.classList.add("opacity-0", "translate-x-4")
+    if (!el.isConnected) return
+    el.classList.add("opacity-0", "-translate-y-2")
     setTimeout(() => el.remove(), 250)
   }
 }

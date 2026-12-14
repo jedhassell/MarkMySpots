@@ -10,6 +10,10 @@
   <%= pluralize(@map.markers.count, "spot") %>
 <% end %>
 
+<%= turbo_stream.update "markers_count_mobile" do %>
+  <%= pluralize(@map.markers.count, "spot") %>
+<% end %>
+
 <%= turbo_stream.replace "markers_empty_state" do %>
   <div id="markers_empty_state" class="hidden"></div>
 <% end %>

@@ -34,4 +34,9 @@ class MapTest < ActiveSupport::TestCase
     assert_not map.valid?
     assert_includes map.errors[:slug], "is reserved"
   end
+
+  test "preserves underscores in legacy slugs" do
+    map = Map.create!(title: "San Francisco Recs", slug: "san_francisco_recs")
+    assert_equal "san_francisco_recs", map.slug
+  end
 end

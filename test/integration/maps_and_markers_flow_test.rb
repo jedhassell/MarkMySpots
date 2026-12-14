@@ -1,4 +1,5 @@
 require "test_helper"
+require "bcrypt"
 require "zlib"
 
 class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
@@ -58,11 +59,13 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_in_delta 36.3720, marker.reload.latitude.to_f, 0.0001
 
-    # 5. Lock session -> read-only mode blocks edits
+    # 5. Lock session -> read-only mode blocks edits and hides search bar
     delete lock_map_path(map.slug)
     assert_redirected_to map_path(map.slug)
     follow_redirect!
     assert_includes response.body, "Unlock to edit"
+    assert_not_includes response.body, "Search places to add..."
+    assert_includes response.headers["Cache-Control"].to_s, "no-store"
 
     post map_markers_path(map.slug),
       params: { marker: { title: "Unauthorized Pin", latitude: 36.0, longitude: -121.0 } },
@@ -79,6 +82,7 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_redirected_to map_path(map.slug)
     follow_redirect!
     assert_includes response.body, "Add Spot"
+    assert_includes response.body, "Search places to add..."
 
     # 7. Update & Delete marker now that session is unlocked
     patch map_marker_path(map.slug, marker),
@@ -238,6 +242,111 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     badged = renderer.send(:draw_title_badge, blank_canvas)
     assert_equal 1200, badged.width
     assert_equal 630, badged.height
+  end
+
+  test "metrics dashboard requires hashed password, shows map & marker analytics, and bypasses Cloudflare cache" do
+    prev_hash = ENV["METRICS_PASSWORD_HASH"]
+    ENV["METRICS_PASSWORD_HASH"] = BCrypt::Password.create("test-metrics-pass")
+
+    map = Map.create!(title: "Metrics Test Map", slug: "metrics-test-map")
+    map.markers.create!(title: "Coffee Stop", latitude: 37.77, longitude: -122.41)
+    get map_path(map.slug)
+    assert_response :success
+    get map_path(map.slug)
+    assert_response :success
+
+    newer_map = Map.create!(title: "Metrics Newer Zero-View Map", slug: "metrics-newer-map")
+
+    # Unauthenticated request shows login gate and no-store header
+    get metrics_path
+    assert_response :success
+    assert_includes response.body, "Unlock Metrics"
+    assert_not_includes response.body, "Metrics Test Map"
+    assert_includes response.headers["Cache-Control"].to_s, "no-store"
+
+    # Wrong password rejected
+    post metrics_login_path, params: { password: "wrong-password" }
+    assert_redirected_to metrics_path
+    follow_redirect!
+    assert_includes response.body, "Invalid metrics password"
+    assert_not_includes response.body, "Metrics Test Map"
+
+    # Correct password unlocks dashboard (default sort: most viewed first)
+    post metrics_login_path, params: { password: "test-metrics-pass" }
+    assert_redirected_to metrics_path
+    follow_redirect!
+    assert_response :success
+    assert_includes response.body, "Metrics Test Map"
+    assert_includes response.body, "Coffee Stop"
+    assert_includes response.body, "Total Views"
+    assert_includes response.body, "Newest Maps"
+    assert_includes response.body, "Newest Markers"
+    assert response.body.index(map.title) < response.body.index(newer_map.title), "Expected higher-view map first in default views sort"
+
+    # Sort toggle: most recent puts newer map before higher-view older map
+    get metrics_path(sort: "recent")
+    assert_response :success
+    assert response.body.index(newer_map.title) < response.body.index(map.title), "Expected newer map first when sort=recent"
+
+    # Sign out locks dashboard again
+    delete metrics_logout_path
+    assert_redirected_to metrics_path
+    follow_redirect!
+    assert_includes response.body, "Unlock Metrics"
+  ensure
+    if prev_hash.nil?
+      ENV.delete("METRICS_PASSWORD_HASH")
+    else
+      ENV["METRICS_PASSWORD_HASH"] = prev_hash
+    end
+  end
+
+  test "serves SEO sitemap with populated maps, canonical tags, JSON-LD, and noindex on metrics" do
+    ex_map = Map.create!(title: "San Francisco Weekend Guide", slug: "example")
+    ex_map.markers.create!(title: "Dolores Park", latitude: 37.7596, longitude: -122.4269)
+
+    user_map = Map.create!(title: "Best Tacos in SF", slug: "best-tacos-sf")
+    user_map.markers.create!(title: "La Taqueria", latitude: 37.7509, longitude: -122.4181)
+
+    empty_map = Map.create!(title: "Empty Test Map", slug: "empty-test-map")
+
+    # Sitemap exposes root, /example, and populated user maps (skipping empty 0-spot maps)
+    get sitemap_path(format: :xml)
+    assert_response :success
+    assert_includes response.media_type, "xml"
+    assert_includes response.headers["Cache-Control"].to_s, "public"
+    assert_includes response.body, "http://www.example.com/"
+    assert_includes response.body, "http://www.example.com/example"
+    assert_includes response.body, "http://www.example.com/#{user_map.slug}"
+    assert_not_includes response.body, empty_map.slug
+
+    # Landing page has canonical tag, JSON-LD WebApplication schema, and no noindex
+    get root_path(utm_source: "test")
+    assert_response :success
+    assert_includes response.body, '<link rel="canonical" href="http://www.example.com/">'
+    assert_includes response.body, "application/ld+json"
+    assert_includes response.body, "WebApplication"
+    assert_not_includes response.body, "noindex"
+
+    # /example stays indexable with clean canonical URL
+    get map_path("example", secret: "ignored-query")
+    assert_response :redirect # ?secret strips query and redirects
+    get map_path("example")
+    assert_response :success
+    assert_includes response.body, '<link rel="canonical" href="http://www.example.com/example">'
+    assert_not_includes response.body, "noindex"
+
+    # User-created maps are indexable with canonical URL and spot names in meta description
+    get map_path(user_map.slug)
+    assert_response :success
+    assert_includes response.body, %(<link rel="canonical" href="http://www.example.com/#{user_map.slug}">)
+    assert_includes response.body, "La Taqueria"
+    assert_not_includes response.body, "noindex"
+
+    # /metrics remains blocked from search engines
+    get metrics_path
+    assert_response :success
+    assert_includes response.body, '<meta name="robots" content="noindex, nofollow">'
   end
 
   private

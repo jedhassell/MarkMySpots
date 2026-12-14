@@ -1,4 +1,24 @@
-<% content_for :title, "Mark My Spots — Share Interactive Maps, No Account Required" %>
+<% content_for :title, "Mark My Spots | Share Interactive Maps, No Account Required" %>
+<% content_for :head do %>
+  <%
+    ld_json = {
+      "@context" => "https://schema.org",
+      "@type" => "WebApplication",
+      "name" => "Mark My Spots",
+      "url" => root_url,
+      "description" => "Curate and share custom interactive maps with rich notes and photo galleries. No account required.",
+      "applicationCategory" => "TravelApplication",
+      "operatingSystem" => "Any",
+      "isAccessibleForFree" => true,
+      "offers" => {
+        "@type" => "Offer",
+        "price" => "0",
+        "priceCurrency" => "USD"
+      }
+    }
+  %>
+  <script type="application/ld+json"><%= json_escape(ld_json.to_json).html_safe %></script>
+<% end %>
 
 <div class="mms-grid-bg min-h-screen relative overflow-hidden">
   <!-- Top Navigation -->
@@ -31,8 +51,8 @@
         </div>
 
         <h1 class="font-editorial mms-hero-h1 text-[#151A1E]">
-          Curate and share your favorite places —
-          <span class="mms-accent-underline">no account required.</span>
+          Curate and share your favorite places.
+          <span class="mms-accent-underline">No account required.</span>
         </h1>
       </div>
 
@@ -76,7 +96,7 @@
               </div>
               <%= f.text_field :edit_secret,
                   autocomplete: "off",
-                  placeholder: "Optional — leave blank so anyone can edit",
+                  placeholder: "Optional, leave blank so anyone can edit",
                   data: { create_map_target: "secret" },
                   class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 py-2 text-base sm:text-sm font-mono text-[#151A1E] placeholder:font-sans placeholder:text-sm placeholder:text-[#9A9282] focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
               <p class="text-xs text-[#645D50] leading-relaxed">
@@ -126,7 +146,7 @@
         <div class="font-mono-label text-xs font-semibold tracking-widest text-[#C2412D] mb-2.5 sm:mb-3">01</div>
         <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">Shareable Map Key</h3>
         <p class="text-sm text-[#544E43] mt-1.5 leading-relaxed">
-          Anyone with the link can explore your map. Set a Map Key to keep editing private, or share a one-click edit link with friends — no accounts needed.
+          Anyone with the link can explore your map. Set a Map Key to keep editing private, or share a one-click edit link with friends. No accounts needed.
         </p>
       </div>
 

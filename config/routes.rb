@@ -2,11 +2,16 @@ Rails.application.routes.draw do
   get "up" => "rails/health#show", as: :rails_health_check
 
   root "maps#index"
+  get "/sitemap.xml", to: "sitemaps#show", as: :sitemap, defaults: { format: :xml }
 
   resources :maps, only: %i[create]
 
   get "/geocode/search", to: "geocodes#search", as: :geocode_search
   get "/geocode/reverse", to: "geocodes#reverse", as: :geocode_reverse
+
+  get "/metrics", to: "metrics#show", as: :metrics
+  post "/metrics/login", to: "metrics#login", as: :metrics_login
+  delete "/metrics/logout", to: "metrics#logout", as: :metrics_logout
 
   # Redirect any previously shared /m/:slug links cleanly to /:slug
   get "/m/:slug", to: "maps#legacy_redirect"

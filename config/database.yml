@@ -1,23 +1,23 @@
+# Rails 8 tuned SQLite3 configuration (WAL mode, 64MB page cache, 128MB mmap)
 default: &default
-  adapter: mysql2
-  encoding: utf8mb4
+  adapter: sqlite3
   pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
-  username: <%= ENV.fetch("DB_USERNAME") { "root" } %>
-  password: <%= ENV.fetch("DB_PASSWORD") { "root" } %>
-  host: <%= ENV.fetch("DB_HOST") { "db" } %>
-  port: <%= ENV.fetch("DB_PORT") { 3306 } %>
+  timeout: 5000
+  pragmas:
+    journal_mode: wal
+    synchronous: normal
+    temp_store: memory
+    mmap_size: 134217728
+    cache_size: -64000
 
 development:
   <<: *default
-  database: maps_development
+  database: storage/development.sqlite3
 
 test:
   <<: *default
-  database: maps_test
+  database: storage/test.sqlite3
 
 production:
   <<: *default
-  database: <%= ENV.fetch("DB_NAME") { "maps_production" } %>
-  host: <%= ENV.fetch("DB_HOST") { "maps-mysql" } %>
-  username: <%= ENV.fetch("DB_USERNAME") { "root" } %>
-  password: <%= ENV["DB_PASSWORD"] %>
+  database: storage/production.sqlite3

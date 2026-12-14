@@ -1,6 +1,8 @@
 # Mark My Spots
 
-Curate and share your favorite places — no account required.
+Curate and share your favorite places. No account required.
+
+**Try it live:** [https://markmyspots.dpdns.org/](https://markmyspots.dpdns.org/)
 
 Mark My Spots is a small web app for making a custom map in seconds: a road trip, a neighborhood food guide, or a set of travel notes. Add formatted stories and photos to every pin, share the link with anyone, and hand out your map key only to the people who should be able to edit.
 
@@ -18,7 +20,7 @@ Maps live at a short URL based on the title, such as `/tokyo-coffee`. Older `/m/
 
 ## Run it locally
 
-You need Ruby 3.4.13, MySQL, and libvips.
+You need Ruby 3.3+, SQLite, and libvips.
 
 ```bash
 bundle install
@@ -29,12 +31,10 @@ bin/dev
 
 The app listens on [http://localhost:3000](http://localhost:3000). Seeding creates the example map at `/example`. Unlock editing with the map key `demo-secret`.
 
-MySQL defaults are in `config/database.yml`: user `root`, password `root`, host `db`. Override them with `DB_HOST`, `DB_USERNAME`, `DB_PASSWORD`, and `DB_PORT`.
-
-To run MySQL and the app together with Docker:
+To run with Docker:
 
 ```bash
-docker compose up --build
+docker-compose up --build
 ```
 
 That serves the app on port 3000.

@@ -1,19 +1,38 @@
-<% content_for :title, "#{@map.title} — Mark My Spots" %>
+<% content_for :title, "#{@map.title} | Mark My Spots" %>
 <% content_for :og_title, @map.title %>
-<% content_for :og_description, (@map.description.presence || "Explore #{pluralize(@markers.size, 'pinned spot')} on Mark My Spots.") %>
+<%
+  default_desc = if @markers.any?
+    sample_names = @markers.first(4).map(&:title).join(", ")
+    "#{@map.title}: #{pluralize(@markers.size, 'pinned spot')} including #{sample_names}. Explore on Mark My Spots.".truncate(160)
+  else
+    "Explore #{@map.title} on Mark My Spots."
+  end
+%>
+<% content_for :og_description, (@map.description.presence || default_desc) %>
 <% content_for :og_image, map_preview_url(@map.slug, v: @map.preview_cache_key) %>
+
+<%
+  controllers = @can_edit ? "map search sidebar modal lightbox" : "map sidebar modal lightbox"
+  actions = [
+    "map-event:sync->map#handleSync",
+    "map:panel-opened->sidebar#closeOnMobile",
+    ("map:viewport-changed->search#updateViewport search:selected->map#handleSearchResult click@window->search#handleOutsideClick" if @can_edit),
+    "keydown.esc@window->lightbox#close keydown.left@window->lightbox#prev keydown.right@window->lightbox#next keydown.esc@window->modal#closeAll"
+  ].compact.join(" ")
+  drawer_top_class = @can_edit ? "top-[134px] md:top-[56px]" : "top-[90px] md:top-[56px]"
+%>
 
 <div
   class="relative h-screen w-screen overflow-hidden bg-[#E5DFD3]"
-  data-controller="map search sidebar modal lightbox"
+  data-controller="<%= controllers %>"
   data-map-slug-value="<%= @map.slug %>"
   data-map-basemap-value="<%= @map.basemap %>"
   data-map-can-edit-value="<%= @can_edit %>"
   data-map-markers-value="<%= @markers.map(&:to_map_json).to_json %>"
   data-map-new-marker-url-value="<%= new_map_marker_path(@map.slug) %>"
   data-map-reverse-geocode-url-value="<%= geocode_reverse_path %>"
-  data-search-url-value="<%= geocode_search_path %>"
-  data-action="map-event:sync->map#handleSync map:panel-opened->sidebar#closeOnMobile map:viewport-changed->search#updateViewport search:selected->map#handleSearchResult click@window->search#handleOutsideClick keydown.esc@window->lightbox#close keydown.left@window->lightbox#prev keydown.right@window->lightbox#next keydown.esc@window->modal#closeAll"
+  <% if @can_edit %>data-search-url-value="<%= geocode_search_path %>"<% end %>
+  data-action="<%= actions %>"
 >
   <!-- Full-Bleed Leaflet Map Canvas -->
   <div id="leaflet-map" data-map-target="canvas" class="absolute inset-0 z-0"></div>
@@ -21,115 +40,127 @@
   <!-- Hidden Turbo Stream -> Leaflet sync bridge -->
   <div id="map_sync" class="hidden"></div>
 
-  <!-- Clean 3-Group Top Bar -->
-  <header class="fixed top-0 left-0 right-0 z-[1000] bg-[#F5F1E8]/96 backdrop-blur-md border-b border-[#D5CCB9] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2.5 min-h-[56px]">
-    <!-- Group 1 (Left): Brand + Map Title + Spots List Button -->
-    <div class="flex items-center gap-2 min-w-0 max-w-[60%] sm:max-w-xs lg:max-w-sm">
-      <%= link_to root_path, title: "Mark My Spots Home", class: "w-8 h-8 rounded-md bg-[#151A1E] hover:bg-[#C2412D] text-[#FCFBF7] flex items-center justify-center shrink-0 transition" do %>
+  <!-- Responsive Top Bar (Mobile: Full-width Title Row -> Actions Row -> Edit Search | Desktop: Single Row) -->
+  <header class="fixed top-0 left-0 right-0 z-[1000] bg-[#F5F1E8]/96 backdrop-blur-md border-b border-[#D5CCB9] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 md:gap-2.5 min-h-[56px]">
+    <!-- Row 1 on mobile / Left on desktop: Brand + Full-Width Map Title -->
+    <div class="flex items-center gap-2 min-w-0 w-full md:w-auto md:max-w-xs lg:max-w-sm order-1">
+      <%= link_to root_path, title: "Mark My Spots Home", class: "w-7 h-7 md:w-8 md:h-8 rounded-md bg-[#151A1E] hover:bg-[#C2412D] text-[#FCFBF7] flex items-center justify-center shrink-0 transition" do %>
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 2C7.58 2 4 5.58 4 10c0 5.25 8 12 8 12s8-6.75 8-12c0-4.42-3.58-8-8-8z"/>
           <circle cx="12" cy="10" r="2.75" fill="currentColor"/>
         </svg>
       <% end %>
 
-      <h1 class="font-editorial mms-map-h1 text-[#151A1E] truncate leading-none"><%= @map.title %></h1>
+      <h1 class="font-editorial mms-map-h1 text-[#151A1E] truncate leading-snug flex-1 min-w-0"><%= @map.title %></h1>
 
       <button type="button"
               data-action="sidebar#toggle"
               title="Toggle spots list"
-              class="inline-flex items-center gap-1.5 rounded-md bg-[#FCFBF7] hover:bg-[#EDE7DA] border border-[#CFC6B4] px-2.5 py-1 text-xs font-medium text-[#3D3830] shrink-0 transition cursor-pointer">
+              class="hidden md:inline-flex items-center gap-1.5 rounded-md bg-[#FCFBF7] hover:bg-[#EDE7DA] border border-[#CFC6B4] px-2.5 py-1 text-xs font-medium text-[#3D3830] shrink-0 transition cursor-pointer">
         <svg class="w-3.5 h-3.5 text-[#6B6456]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
         <span id="markers_count" class="font-mono-label text-[11px]"><%= pluralize(@markers.size, "spot") %></span>
       </button>
     </div>
 
-    <!-- Group 2 (Center): Place Search -->
-    <div data-search-target="container" class="relative flex-1 min-w-[200px] max-w-md order-3 md:order-2">
-      <div class="flex items-center bg-[#FCFBF7] rounded-md border border-[#CFC6B4] px-3 py-1.5 focus-within:border-[#151A1E] focus-within:ring-2 focus-within:ring-[#151A1E]/10 transition">
-        <svg class="w-4 h-4 text-[#8A8273] shrink-0 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input
-          type="text"
-          placeholder="Search places..."
-          autocomplete="off"
-          data-search-target="input"
-          data-action="input->search#query focus->search#showResults"
-          class="w-full bg-transparent text-sm text-[#151A1E] placeholder:text-[#9A9282] outline-none"
-        >
-        <button type="button"
-                data-search-target="clearBtn"
-                data-action="search#clear"
-                class="hidden text-[#8A8273] hover:text-[#151A1E] ml-1.5 cursor-pointer"
-                aria-label="Clear search">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
+    <% if @can_edit %>
+      <!-- Place Search (Edit Mode Only, used for adding spots) -->
+      <div data-search-target="container" class="relative w-full md:flex-1 md:min-w-[200px] md:max-w-md order-3 md:order-2">
+        <div class="flex items-center bg-[#FCFBF7] rounded-md border border-[#CFC6B4] px-3 py-1.5 focus-within:border-[#151A1E] focus-within:ring-2 focus-within:ring-[#151A1E]/10 transition">
+          <svg class="w-4 h-4 text-[#8A8273] shrink-0 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input
+            type="text"
+            placeholder="Search places to add..."
+            autocomplete="off"
+            data-search-target="input"
+            data-action="input->search#query focus->search#showResults"
+            class="w-full bg-transparent text-base md:text-sm text-[#151A1E] placeholder:text-sm placeholder:text-[#9A9282] outline-none"
+          >
+          <button type="button"
+                  data-search-target="clearBtn"
+                  data-action="search#clear"
+                  class="hidden text-[#8A8273] hover:text-[#151A1E] ml-1.5 cursor-pointer"
+                  aria-label="Clear search">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div data-search-target="results"
+             class="hidden absolute left-0 right-0 mt-1.5 bg-[#FCFBF7] rounded-md shadow-xl border border-[#CFC6B4] overflow-hidden divide-y divide-[#ECE6D9] max-h-72 overflow-y-auto">
+        </div>
       </div>
+    <% end %>
 
-      <div data-search-target="results"
-           class="hidden absolute left-0 right-0 mt-1.5 bg-[#FCFBF7] rounded-md shadow-xl border border-[#CFC6B4] overflow-hidden divide-y divide-[#ECE6D9] max-h-72 overflow-y-auto">
-      </div>
-    </div>
-
-    <!-- Group 3 (Right): Primary Action + Share + Overflow Menu -->
-    <div class="flex items-center gap-2 order-2 md:order-3">
-      <% if @can_edit %>
-        <button type="button"
-                data-map-target="dropPinBtn"
-                data-action="map#toggleDropPinMode"
-                class="inline-flex items-center gap-1.5 rounded-md bg-[#C2412D] hover:bg-[#A63523] text-white text-xs sm:text-sm font-semibold px-3 py-1.5 transition cursor-pointer">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
-          <span data-map-target="dropPinLabel">Add Spot</span>
-        </button>
-      <% else %>
-        <button type="button"
-                data-action="modal#open"
-                data-modal-name-param="unlock"
-                class="inline-flex items-center gap-1.5 rounded-md bg-[#151A1E] hover:bg-[#2B333B] text-[#FCFBF7] text-xs sm:text-sm font-semibold px-3 py-1.5 transition cursor-pointer">
-          <svg class="w-3.5 h-3.5 text-[#E88473]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span>Unlock</span>
-        </button>
-      <% end %>
-
+    <!-- Row 2 on mobile / Right on desktop: Spots (mobile) + Primary Action + Share + Overflow Menu -->
+    <div class="flex items-center justify-between md:justify-end gap-2 w-full md:w-auto order-2 md:order-3">
       <button type="button"
-              data-action="modal#open"
-              data-modal-name-param="share"
-              class="inline-flex items-center gap-1.5 rounded-md bg-[#FCFBF7] hover:bg-[#EDE7DA] border border-[#CFC6B4] text-[#151A1E] text-xs sm:text-sm font-semibold px-3 py-1.5 transition cursor-pointer">
-        <span>Share</span>
+              data-action="sidebar#toggle"
+              title="Toggle spots list"
+              class="inline-flex md:hidden items-center gap-1.5 rounded-md bg-[#FCFBF7] hover:bg-[#EDE7DA] border border-[#CFC6B4] px-2.5 py-1.5 text-xs font-medium text-[#3D3830] shrink-0 transition cursor-pointer">
+        <svg class="w-3.5 h-3.5 text-[#6B6456]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        <span id="markers_count_mobile" class="font-mono-label text-[11px]"><%= pluralize(@markers.size, "spot") %></span>
       </button>
 
-      <% if @can_edit %>
-        <div class="relative" data-controller="dropdown" data-action="click@window->dropdown#handleOutsideClick keydown.esc@window->dropdown#close">
+      <div class="flex items-center gap-2">
+        <% if @can_edit %>
           <button type="button"
-                  data-action="dropdown#toggle"
-                  title="Map options"
-                  aria-label="Map options"
-                  class="w-8 h-8 rounded-md bg-[#FCFBF7] hover:bg-[#EDE7DA] border border-[#CFC6B4] text-[#3D3830] flex items-center justify-center transition cursor-pointer">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>
+                  data-map-target="dropPinBtn"
+                  data-action="map#toggleDropPinMode"
+                  class="inline-flex items-center gap-1.5 rounded-md bg-[#C2412D] hover:bg-[#A63523] text-white text-xs sm:text-sm font-semibold px-3 py-1.5 transition cursor-pointer">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+            <span data-map-target="dropPinLabel">Add Spot</span>
           </button>
+        <% else %>
+          <button type="button"
+                  data-action="modal#open"
+                  data-modal-name-param="unlock"
+                  class="inline-flex items-center gap-1.5 rounded-md bg-[#151A1E] hover:bg-[#2B333B] text-[#FCFBF7] text-xs sm:text-sm font-semibold px-3 py-1.5 transition cursor-pointer">
+            <svg class="w-3.5 h-3.5 text-[#E88473]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>Unlock</span>
+          </button>
+        <% end %>
 
-          <div data-dropdown-target="menu" class="hidden absolute right-0 mt-1.5 w-48 rounded-md bg-[#FCFBF7] border border-[#CFC6B4] shadow-lg py-1 z-[1100]">
+        <button type="button"
+                data-action="modal#open"
+                data-modal-name-param="share"
+                class="inline-flex items-center gap-1.5 rounded-md bg-[#FCFBF7] hover:bg-[#EDE7DA] border border-[#CFC6B4] text-[#151A1E] text-xs sm:text-sm font-semibold px-3 py-1.5 transition cursor-pointer">
+          <span>Share</span>
+        </button>
+
+        <% if @can_edit %>
+          <div class="relative" data-controller="dropdown" data-action="click@window->dropdown#handleOutsideClick keydown.esc@window->dropdown#close">
             <button type="button"
-                    data-action="dropdown#close modal#open"
-                    data-modal-name-param="settings"
-                    class="w-full text-left px-3.5 py-2 text-xs font-medium text-[#151A1E] hover:bg-[#F2EDE2] flex items-center gap-2 cursor-pointer">
-              <svg class="w-3.5 h-3.5 text-[#6B6456]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              Map settings
+                    data-action="dropdown#toggle"
+                    title="Map options"
+                    aria-label="Map options"
+                    class="w-8 h-8 rounded-md bg-[#FCFBF7] hover:bg-[#EDE7DA] border border-[#CFC6B4] text-[#3D3830] flex items-center justify-center transition cursor-pointer">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>
             </button>
 
-            <% if @map.secret_protected? %>
-              <%= button_to lock_map_path(@map.slug), method: :delete, class: "w-full text-left px-3.5 py-2 text-xs font-medium text-[#151A1E] hover:bg-[#F2EDE2] flex items-center gap-2 cursor-pointer" do %>
-                <svg class="w-3.5 h-3.5 text-[#1F4E3D]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                Lock (preview read-only)
+            <div data-dropdown-target="menu" class="hidden absolute right-0 mt-1.5 w-48 rounded-md bg-[#FCFBF7] border border-[#CFC6B4] shadow-lg py-1 z-[1100]">
+              <button type="button"
+                      data-action="dropdown#close modal#open"
+                      data-modal-name-param="settings"
+                      class="w-full text-left px-3.5 py-2 text-xs font-medium text-[#151A1E] hover:bg-[#F2EDE2] flex items-center gap-2 cursor-pointer">
+                <svg class="w-3.5 h-3.5 text-[#6B6456]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                Map settings
+              </button>
+
+              <% if @map.secret_protected? %>
+                <%= button_to lock_map_path(@map.slug), method: :delete, class: "w-full text-left px-3.5 py-2 text-xs font-medium text-[#151A1E] hover:bg-[#F2EDE2] flex items-center gap-2 cursor-pointer" do %>
+                  <svg class="w-3.5 h-3.5 text-[#1F4E3D]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  Lock (preview read-only)
+                <% end %>
               <% end %>
-            <% end %>
+            </div>
           </div>
-        </div>
-      <% end %>
+        <% end %>
+      </div>
     </div>
   </header>
 
   <!-- Drop-Pin Mode Pill -->
   <div data-map-target="dropPinHint"
-       class="hidden fixed top-28 md:top-[68px] left-1/2 -translate-x-1/2 z-[1000] bg-[#151A1E] text-[#FCFBF7] text-xs font-medium px-4 py-2 rounded-full shadow-lg flex items-center gap-3">
+       class="hidden fixed top-[146px] md:top-[68px] left-1/2 -translate-x-1/2 z-[1000] bg-[#151A1E] text-[#FCFBF7] text-xs font-medium px-4 py-2 rounded-full shadow-lg flex items-center gap-3">
     <span class="w-2 h-2 rounded-full bg-[#C2412D]"></span>
     <span>Click anywhere on the map to drop a spot</span>
     <button type="button" data-action="map#toggleDropPinMode" class="text-slate-300 hover:text-white underline cursor-pointer">Cancel</button>
@@ -174,7 +205,7 @@
   <!-- Left Collapsible Spots Drawer (Starts Collapsed So Map Is Hero) -->
   <aside
     data-sidebar-target="drawer"
-    class="fixed top-[104px] md:top-[56px] bottom-0 left-0 z-[900] w-[calc(100vw-2rem)] sm:w-80 bg-[#FAF7F0] border-r border-[#D5CCB9] shadow-xl flex flex-col overflow-hidden transition-transform duration-250 -translate-x-[120%]"
+    class="fixed <%= drawer_top_class %> bottom-0 left-0 z-[900] w-[calc(100vw-2rem)] sm:w-80 bg-[#FAF7F0] border-r border-[#D5CCB9] shadow-xl flex flex-col overflow-hidden transition-transform duration-250 -translate-x-[120%]"
   >
     <div class="p-3.5 border-b border-[#E3DCCD] space-y-2.5">
       <div class="flex items-center justify-between gap-2">
@@ -221,7 +252,7 @@
   <!-- Right Spot Detail / Editor Drawer -->
   <section
     data-map-target="panelWrapper"
-    class="hidden fixed top-[104px] md:top-[56px] bottom-0 right-0 z-[950] w-full sm:w-[26rem] bg-[#FCFBF7] border-l border-[#D5CCB9] shadow-2xl flex flex-col overflow-hidden"
+    class="hidden fixed <%= drawer_top_class %> bottom-0 right-0 z-[950] w-full sm:w-[26rem] bg-[#FCFBF7] border-l border-[#D5CCB9] shadow-2xl flex flex-col overflow-hidden"
   >
     <turbo-frame id="marker_panel" data-map-target="panelFrame" data-action="turbo:frame-load->map#panelLoaded" class="h-full flex flex-col overflow-hidden"></turbo-frame>
   </section>

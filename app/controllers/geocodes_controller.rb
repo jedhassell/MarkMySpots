@@ -8,6 +8,7 @@ class GeocodesController < ApplicationController
     query = params[:q].to_s.strip
     return render json: [] if query.length < 2
 
+    expires_in 5.minutes, public: true
     viewport = parse_viewport
     results = search_photon_scoped(query, viewport)
     results = search_nominatim(query, viewport) if results.empty?
@@ -20,6 +21,7 @@ class GeocodesController < ApplicationController
     lng = params[:lng].to_f
     return render json: { address: "" } if lat.zero? && lng.zero?
 
+    expires_in 1.hour, public: true
     address = reverse_nominatim(lat, lng)
     render json: { address: address.to_s }
   end

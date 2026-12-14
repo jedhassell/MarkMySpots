@@ -5,6 +5,7 @@ class MapsController < ApplicationController
   }
 
   def index
+    no_store
     @map = Map.new
     @example_map = Map.find_by(slug: "example")
     @total_maps = Map.count
@@ -17,7 +18,7 @@ class MapsController < ApplicationController
     if @map.save
       if @map.secret_protected?
         unlock_map_session!(@map)
-        flash[:notice] = "Map created! You're unlocked to edit — use Share anytime to copy links."
+        flash[:notice] = "Map created! You're unlocked to edit. Use Share anytime to copy links."
       else
         flash[:notice] = "Map created! Anyone with the link can view and add spots."
       end
@@ -32,24 +33,28 @@ class MapsController < ApplicationController
   end
 
   def show
+    no_store
     if params[:secret].present?
       if @map.authenticate_edit_secret(params[:secret])
         unlock_map_session!(@map)
         flash[:notice] = "Edit mode unlocked! You can add, edit, and organize spots."
       else
-        flash[:alert] = "That edit link key wasn't valid — opened in read-only mode."
+        flash[:alert] = "That edit link key wasn't valid. Opened in read-only mode."
       end
       return redirect_to map_path(@map.slug)
     end
 
-    @map.map_views.create(ip_address: request.remote_ip)
+    @map.map_views.create(ip_address: request.headers["CF-Connecting-IP"].presence || request.remote_ip)
     @markers = @map.markers.with_rich_text_content.with_attached_photos
     @can_edit = unlocked_map?(@map)
   end
 
   def preview
+    etag = @map.preview_cache_key
+    expires_in 1.year, public: true, immutable: true
+    return unless stale?(etag: etag, public: true)
+
     jpeg_bytes = MapPreviewRenderer.render_or_cached(@map)
-    expires_in 1.day, public: true
     send_data jpeg_bytes, type: "image/jpeg", disposition: "inline"
   end
 
@@ -85,7 +90,7 @@ class MapsController < ApplicationController
     if Map.exists?(slug: slug)
       redirect_to map_path(slug, secret: params[:secret].presence), status: :moved_permanently
     else
-      redirect_to root_path, alert: "No map found for '#{params[:slug]}'. Create it below!"
+      redirect_to root_path, alert: "No map found for '#{params[:slug]}'."
     end
   end
 
@@ -94,7 +99,7 @@ class MapsController < ApplicationController
   def set_map
     @map = Map.find_by!(slug: params[:slug].to_s.downcase)
   rescue ActiveRecord::RecordNotFound
-    redirect_to root_path, alert: "No map found for '#{params[:slug]}'. Create one below!"
+    redirect_to root_path, alert: "No map found for '#{params[:slug]}'."
   end
 
   def create_map_params

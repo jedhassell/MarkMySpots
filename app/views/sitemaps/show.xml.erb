@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc><%= root_url %></loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <% @maps.each do |map| %>
+  <url>
+    <loc><%= map_url(map.slug) %></loc>
+    <lastmod><%= map.updated_at.utc.iso8601 %></lastmod>
+    <changefreq>weekly</changefreq>
+    <priority><%= map.slug == "example" ? "0.9" : "0.7" %></priority>
+  </url>
+  <% end %>
+</urlset>

@@ -11,7 +11,7 @@ class Map < ApplicationRecord
 
   RESERVED_SLUGS = %w[
     maps markers geocode up rails assets active_storage
-    new edit admin api m login logout
+    new edit admin api m login logout metrics
   ].freeze
 
   has_many :markers, -> { order(created_at: :desc) }, dependent: :destroy
@@ -27,8 +27,8 @@ class Map < ApplicationRecord
   validates :description, length: { maximum: 500 }, allow_blank: true
   validates :slug,
     presence: true,
-    uniqueness: { case_sensitive: false, message: "is already taken — try another name" },
-    format: { with: /\A[a-z0-9]+(?:-[a-z0-9]+)*\z/, message: "can only contain letters, numbers, and hyphens" },
+    uniqueness: { case_sensitive: false, message: "is already taken. Try another name" },
+    format: { with: /\A[a-z0-9]+(?:[-_][a-z0-9]+)*\z/, message: "can only contain letters, numbers, hyphens, and underscores" },
     exclusion: { in: RESERVED_SLUGS, message: "is reserved" },
     length: { in: 2..80 }
   validates :basemap, inclusion: { in: BASEMAPS.keys }
@@ -71,7 +71,11 @@ class Map < ApplicationRecord
 
   def normalize_slug
     if slug.present?
-      self.slug = slug.to_s.strip.parameterize
+      self.slug = ActiveSupport::Inflector.transliterate(slug.to_s.strip)
+        .downcase
+        .gsub(/[^a-z0-9\-_]+/, "-")
+        .gsub(/-{2,}/, "-")
+        .gsub(/\A[-_]+|[-_]+\z/, "")
     elsif title.present? && new_record?
       base = title.to_s.parameterize
       base = "map" if base.length < 2
