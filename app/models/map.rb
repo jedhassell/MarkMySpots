@@ -64,7 +64,7 @@ class Map < ApplicationRecord
 
   def preview_cache_key
     marker_sig = markers.reorder(:id).pluck(:id, :latitude, :longitude, :color, :updated_at)
-    Digest::SHA1.hexdigest([slug, title, basemap, updated_at.to_i, marker_sig].to_json)[0, 14]
+    Digest::SHA1.hexdigest([ slug, title, basemap, updated_at.to_i, marker_sig ].to_json)[0, 14]
   end
 
   private

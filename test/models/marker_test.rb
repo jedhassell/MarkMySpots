@@ -55,8 +55,8 @@ class MarkerTest < ActiveSupport::TestCase
   private
 
   def minimal_png
-    chunk = ->(type, data) { t = type.b; d = data.b; [d.bytesize].pack("N") + t + d + [Zlib.crc32(t + d)].pack("N") }
-    ihdr = [2, 2, 8, 2, 0, 0, 0].pack("N2C5")
+    chunk = ->(type, data) { t = type.b; d = data.b; [ d.bytesize ].pack("N") + t + d + [ Zlib.crc32(t + d) ].pack("N") }
+    ihdr = [ 2, 2, 8, 2, 0, 0, 0 ].pack("N2C5")
     raw = ("\x00".b + "\xff\x00\x00".b * 2) * 2
     "\x89PNG\r\n\x1a\n".b + chunk.call("IHDR", ihdr) + chunk.call("IDAT", Zlib::Deflate.deflate(raw)) + chunk.call("IEND", "")
   end

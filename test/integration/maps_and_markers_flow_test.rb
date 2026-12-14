@@ -39,7 +39,7 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
             color: "sky",
             icon: "camera",
             content: "<div><strong>Iconic Big Sur overlook.</strong> Park on the north turnout.</div>",
-            photos: [png_file]
+            photos: [ png_file ]
           }
         },
         as: :turbo_stream
@@ -134,7 +134,7 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
           latitude: 37.8,
           longitude: -122.4,
           content: rich_html,
-          photos: [gallery_png]
+          photos: [ gallery_png ]
         }
       },
       as: :turbo_stream
@@ -154,7 +154,7 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     patch map_marker_path(map.slug, marker),
       params: {
         marker: { title: "Viewpoint Updated" },
-        remove_photo_ids: [photo_id]
+        remove_photo_ids: [ photo_id ]
       },
       as: :turbo_stream
     assert_response :success
@@ -227,14 +227,14 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     photo_id = marker.photos.attachments.first.id
 
     patch map_marker_path(map.slug, marker),
-      params: { marker: { title: "" }, remove_photo_ids: [photo_id] },
+      params: { marker: { title: "" }, remove_photo_ids: [ photo_id ] },
       as: :turbo_stream
     assert_response :unprocessable_entity
     assert_equal 1, marker.reload.photos.count
 
     # Preview title badge escapes Pango XML special characters without error
     renderer = MapPreviewRenderer.new(map)
-    blank_canvas = (Vips::Image.black(1200, 630, bands: 3) + [229, 233, 236]).cast(:uchar).copy(interpretation: :srgb)
+    blank_canvas = (Vips::Image.black(1200, 630, bands: 3) + [ 229, 233, 236 ]).cast(:uchar).copy(interpretation: :srgb)
     badged = renderer.send(:draw_title_badge, blank_canvas)
     assert_equal 1200, badged.width
     assert_equal 630, badged.height
@@ -243,8 +243,8 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
   private
 
   def minimal_png
-    chunk = ->(type, data) { t = type.b; d = data.b; [d.bytesize].pack("N") + t + d + [Zlib.crc32(t + d)].pack("N") }
-    ihdr = [2, 2, 8, 2, 0, 0, 0].pack("N2C5")
+    chunk = ->(type, data) { t = type.b; d = data.b; [ d.bytesize ].pack("N") + t + d + [ Zlib.crc32(t + d) ].pack("N") }
+    ihdr = [ 2, 2, 8, 2, 0, 0, 0 ].pack("N2C5")
     raw = ("\x00".b + "\x00\x88\xff".b * 2) * 2
     "\x89PNG\r\n\x1a\n".b + chunk.call("IHDR", ihdr) + chunk.call("IDAT", Zlib::Deflate.deflate(raw)) + chunk.call("IEND", "")
   end

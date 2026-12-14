@@ -12,12 +12,12 @@ class MapPreviewRenderer
 
   BASEMAP_CONFIGS = {
     "voyager" => {
-      urls: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/%<z>d/%<y>d/%<x>d"],
+      urls: [ "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/%<z>d/%<y>d/%<x>d" ],
       max_zoom: 17,
       dark_badge: false
     },
     "osm" => {
-      urls: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/%<z>d/%<y>d/%<x>d"],
+      urls: [ "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/%<z>d/%<y>d/%<x>d" ],
       max_zoom: 17,
       dark_badge: false
     },
@@ -96,14 +96,14 @@ class MapPreviewRenderer
     max_z = @config[:max_zoom]
 
     if @markers.empty?
-      z = [12, max_z].min
-      return [z, world_x(-122.4194, z), world_y(37.7749, z)]
+      z = [ 12, max_z ].min
+      return [ z, world_x(-122.4194, z), world_y(37.7749, z) ]
     end
 
     if @markers.size == 1
       m = @markers.first
-      z = [14, max_z].min
-      return [z, world_x(m.longitude.to_f, z), world_y(m.latitude.to_f, z)]
+      z = [ 14, max_z ].min
+      return [ z, world_x(m.longitude.to_f, z), world_y(m.latitude.to_f, z) ]
     end
 
     lats = @markers.map { |m| m.latitude.to_f }
@@ -123,7 +123,7 @@ class MapPreviewRenderer
 
     cx = (world_x(min_lng, chosen_zoom) + world_x(max_lng, chosen_zoom)) / 2.0
     cy = (world_y(min_lat, chosen_zoom) + world_y(max_lat, chosen_zoom)) / 2.0
-    [chosen_zoom, cx, cy + 20.0]
+    [ chosen_zoom, cx, cy + 20.0 ]
   end
 
   def build_tile_canvas(zoom, top_left_x, top_left_y)
@@ -137,7 +137,7 @@ class MapPreviewRenderer
     (min_ty..max_ty).each do |ty|
       next if ty < 0 || ty > max_tile_index
       (min_tx..max_tx).each do |tx|
-        coords << [tx, ty, tx % (1 << zoom)]
+        coords << [ tx, ty, tx % (1 << zoom) ]
       end
     end
 
@@ -146,7 +146,7 @@ class MapPreviewRenderer
     threads = coords.map do |tx, ty, wrapped_tx|
       Thread.new do
         tile = fetch_composite_tile(zoom, wrapped_tx, ty)
-        mutex.synchronize { fetched[[tx, ty]] = tile } if tile
+        mutex.synchronize { fetched[[ tx, ty ]] = tile } if tile
       end
     end
     threads.each(&:join)
@@ -155,11 +155,11 @@ class MapPreviewRenderer
 
     grid_w = (max_tx - min_tx + 1) * TILE_SIZE
     grid_h = (max_ty - min_ty + 1) * TILE_SIZE
-    bg_rgb = @config[:dark_badge] ? [34, 38, 46] : [229, 233, 236]
+    bg_rgb = @config[:dark_badge] ? [ 34, 38, 46 ] : [ 229, 233, 236 ]
     grid = (Vips::Image.black(grid_w, grid_h, bands: 3) + bg_rgb).cast(:uchar).copy(interpretation: :srgb)
 
     coords.each do |tx, ty, _|
-      tile = fetched[[tx, ty]]
+      tile = fetched[[ tx, ty ]]
       next unless tile
 
       ox = (tx - min_tx) * TILE_SIZE
@@ -167,8 +167,8 @@ class MapPreviewRenderer
       grid = grid.insert(tile, ox, oy)
     end
 
-    crop_x = (top_left_x - (min_tx * TILE_SIZE)).round.clamp(0, [grid_w - WIDTH, 0].max)
-    crop_y = (top_left_y - (min_ty * TILE_SIZE)).round.clamp(0, [grid_h - HEIGHT, 0].max)
+    crop_x = (top_left_x - (min_tx * TILE_SIZE)).round.clamp(0, [ grid_w - WIDTH, 0 ].max)
+    crop_y = (top_left_y - (min_ty * TILE_SIZE)).round.clamp(0, [ grid_h - HEIGHT, 0 ].max)
     grid.crop(crop_x, crop_y, WIDTH, HEIGHT)
   end
 
@@ -178,7 +178,7 @@ class MapPreviewRenderer
 
     tile = Vips::Image.new_from_buffer(base_bytes, "")
     tile = tile.extract_band(0, n: 3) if tile.bands > 3
-    tile = tile.bandjoin([tile, tile]) if tile.bands == 1
+    tile = tile.bandjoin([ tile, tile ]) if tile.bands == 1
 
     @config[:urls].drop(1).each do |overlay_template|
       ov_bytes = http_get(format(overlay_template, z: zoom, x: x, y: y))
@@ -244,29 +244,29 @@ class MapPreviewRenderer
 
     # Soft ground shadow
     shadow_alpha = Vips::Image.black(w, h).draw_circle(110, cx, 108, 22, fill: true).gaussblur(5.0)
-    shadow = solid_rgba(w, h, [15, 23, 42], shadow_alpha)
+    shadow = solid_rgba(w, h, [ 15, 23, 42 ], shadow_alpha)
 
     # White outer border (teardrop = circle + tapered stem)
     outer = Vips::Image.black(w, h)
     outer = outer.draw_circle(255, cx, cy, 36, fill: true)
     (0..54).each do |dy|
-      r = [(34.0 * (1.0 - (dy / 56.0) ** 0.85)).round, 2].max
+      r = [ (34.0 * (1.0 - (dy / 56.0) ** 0.85)).round, 2 ].max
       outer = outer.draw_circle(255, cx, cy + 12 + dy, r, fill: true)
     end
-    white_pin = solid_rgba(w, h, [255, 255, 255], outer)
+    white_pin = solid_rgba(w, h, [ 255, 255, 255 ], outer)
 
     # Colored inner teardrop
     inner = Vips::Image.black(w, h)
     inner = inner.draw_circle(255, cx, cy, 29, fill: true)
     (0..45).each do |dy|
-      r = [(27.0 * (1.0 - (dy / 47.0) ** 0.85)).round, 1].max
+      r = [ (27.0 * (1.0 - (dy / 47.0) ** 0.85)).round, 1 ].max
       inner = inner.draw_circle(255, cx, cy + 12 + dy, r, fill: true)
     end
     colored_pin = solid_rgba(w, h, rgb, inner)
 
     # Crisp white center dot
     dot_alpha = Vips::Image.black(w, h).draw_circle(255, cx, cy, 11, fill: true)
-    dot = solid_rgba(w, h, [255, 255, 255], dot_alpha)
+    dot = solid_rgba(w, h, [ 255, 255, 255 ], dot_alpha)
 
     pin = shadow.composite(white_pin, :over).composite(colored_pin, :over).composite(dot, :over)
     pin.resize(0.5, kernel: :lanczos3)
@@ -280,28 +280,28 @@ class MapPreviewRenderer
     title_mask = Vips::Image.text(title_str, font: "Sans Bold 21", dpi: 96)
     sub_mask = Vips::Image.text(sub_str, font: "Sans 12", dpi: 96)
 
-    text_w = [title_mask.width, sub_mask.width].max
-    card_w = [[text_w + 88, 300].max, WIDTH - 72].min
+    text_w = [ title_mask.width, sub_mask.width ].max
+    card_w = [ [ text_w + 88, 300 ].max, WIDTH - 72 ].min
     card_h = 84
 
-    bg_rgb = @config[:dark_badge] ? [15, 20, 28] : [252, 251, 247]
-    border_rgb = @config[:dark_badge] ? [56, 66, 84] : [207, 198, 180]
-    title_rgb = @config[:dark_badge] ? [248, 250, 252] : [21, 26, 30]
-    sub_rgb = @config[:dark_badge] ? [148, 163, 184] : [94, 87, 74]
+    bg_rgb = @config[:dark_badge] ? [ 15, 20, 28 ] : [ 252, 251, 247 ]
+    border_rgb = @config[:dark_badge] ? [ 56, 66, 84 ] : [ 207, 198, 180 ]
+    title_rgb = @config[:dark_badge] ? [ 248, 250, 252 ] : [ 21, 26, 30 ]
+    sub_rgb = @config[:dark_badge] ? [ 148, 163, 184 ] : [ 94, 87, 74 ]
 
     card = solid_rgba(card_w, card_h, bg_rgb, 240)
     # 2px border
-    card = card.draw_rect(border_rgb + [255], 0, 0, card_w, 2, fill: true)
-    card = card.draw_rect(border_rgb + [255], 0, card_h - 2, card_w, 2, fill: true)
-    card = card.draw_rect(border_rgb + [255], 0, 0, 2, card_h, fill: true)
-    card = card.draw_rect(border_rgb + [255], card_w - 2, 0, 2, card_h, fill: true)
+    card = card.draw_rect(border_rgb + [ 255 ], 0, 0, card_w, 2, fill: true)
+    card = card.draw_rect(border_rgb + [ 255 ], 0, card_h - 2, card_w, 2, fill: true)
+    card = card.draw_rect(border_rgb + [ 255 ], 0, 0, 2, card_h, fill: true)
+    card = card.draw_rect(border_rgb + [ 255 ], card_w - 2, 0, 2, card_h, fill: true)
 
     # Vermilion accent bar on the left edge of the card
-    card = card.draw_rect([194, 65, 45, 255], 0, 0, 6, card_h, fill: true)
+    card = card.draw_rect([ 194, 65, 45, 255 ], 0, 0, 6, card_h, fill: true)
 
     # Small vermilion pin dot
-    card = card.draw_circle([194, 65, 45, 255], 34, 42, 11, fill: true)
-    card = card.draw_circle([255, 255, 255, 255], 34, 42, 4, fill: true)
+    card = card.draw_circle([ 194, 65, 45, 255 ], 34, 42, 11, fill: true)
+    card = card.draw_circle([ 255, 255, 255, 255 ], 34, 42, 4, fill: true)
 
     # Composite title and subtitle text onto card
     title_img = solid_rgba(title_mask.width, title_mask.height, title_rgb, title_mask)
@@ -311,7 +311,7 @@ class MapPreviewRenderer
     card = composite_at(card, sub_img, 60, 50)
 
     # Subtle drop shadow behind card
-    shadow = solid_rgba(card_w, card_h, [15, 23, 42], 65)
+    shadow = solid_rgba(card_w, card_h, [ 15, 23, 42 ], 65)
     out = composite_at(canvas, shadow, 40, HEIGHT - card_h - 28)
     composite_at(out, card, 34, HEIGHT - card_h - 34)
   end
@@ -328,12 +328,12 @@ class MapPreviewRenderer
 
   def composite_at(base, overlay, x, y)
     # Clip overlay safely to base image bounds
-    bx = [x, 0].max
-    by = [y, 0].max
+    bx = [ x, 0 ].max
+    by = [ y, 0 ].max
     ox = bx - x
     oy = by - y
-    cw = [overlay.width - ox, base.width - bx].min
-    ch = [overlay.height - oy, base.height - by].min
+    cw = [ overlay.width - ox, base.width - bx ].min
+    ch = [ overlay.height - oy, base.height - by ].min
     return base if cw <= 0 || ch <= 0
 
     cropped_ov = overlay.crop(ox, oy, cw, ch)
@@ -346,7 +346,7 @@ class MapPreviewRenderer
 
   def hex_to_rgb(hex)
     clean = hex.to_s.delete("#")
-    [clean[0..1].to_i(16), clean[2..3].to_i(16), clean[4..5].to_i(16)]
+    [ clean[0..1].to_i(16), clean[2..3].to_i(16), clean[4..5].to_i(16) ]
   end
 
   def world_x(lng, zoom)

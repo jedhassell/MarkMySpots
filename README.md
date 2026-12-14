@@ -18,7 +18,7 @@ Maps live at a short URL based on the title, such as `/tokyo-coffee`. Older `/m/
 
 ## Run it locally
 
-You need Ruby 3.4.3, MySQL, and libvips.
+You need Ruby 3.4.13, MySQL, and libvips.
 
 ```bash
 bundle install

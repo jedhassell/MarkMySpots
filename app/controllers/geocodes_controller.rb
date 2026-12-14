@@ -86,9 +86,9 @@ class GeocodesController < ApplicationController
       props = feature["properties"] || {}
       next unless coords.is_a?(Array) && coords.length >= 2
 
-      name = props["name"].presence || [props["housenumber"], props["street"]].compact.join(" ").presence || props["city"]
+      name = props["name"].presence || [ props["housenumber"], props["street"] ].compact.join(" ").presence || props["city"]
       address_parts = [
-        [props["housenumber"], props["street"]].compact.join(" ").presence,
+        [ props["housenumber"], props["street"] ].compact.join(" ").presence,
         props["city"],
         props["state"],
         props["country"]
@@ -139,7 +139,7 @@ class GeocodesController < ApplicationController
   end
 
   def partition_by_viewport(results, bbox)
-    return [[], results] unless bbox
+    return [ [], results ] unless bbox
 
     results.partition { |item| item[:in_view] }
   end
@@ -168,9 +168,9 @@ class GeocodesController < ApplicationController
     return "" unless data.is_a?(Hash)
 
     addr = data["address"] || {}
-    street = [addr["house_number"], addr["road"]].compact.join(" ").presence
+    street = [ addr["house_number"], addr["road"] ].compact.join(" ").presence
     city = addr["city"] || addr["town"] || addr["village"] || addr["hamlet"]
-    parts = [street, city, addr["state"], addr["country"]].compact.uniq
+    parts = [ street, city, addr["state"], addr["country"] ].compact.uniq
     parts.any? ? parts.join(", ") : data["display_name"].to_s.split(", ").first(3).join(", ")
   end
 
