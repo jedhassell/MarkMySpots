@@ -91,6 +91,10 @@ export default class extends Controller {
   }
 
   disconnect() {
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect()
+      this.resizeObserver = null
+    }
     if (this.reverseGeocodeAbort) {
       this.reverseGeocodeAbort.abort()
       this.reverseGeocodeAbort = null
@@ -105,16 +109,25 @@ export default class extends Controller {
     const L = window.L
     if (!L) return
 
+    const isFinePointer = window.matchMedia?.("(pointer: fine)")?.matches ?? true
+
     this.map = L.map(this.canvasTarget, {
       center: [37.7749, -122.4194],
       zoom: 4,
       zoomControl: false,
       attributionControl: false,
-      doubleClickZoom: !this.canEditValue
+      doubleClickZoom: !this.canEditValue || !isFinePointer
     })
 
     L.control.zoom({ position: "bottomright" }).addTo(this.map)
     this.setTileLayer(this.basemapValue)
+
+    if (typeof ResizeObserver !== "undefined" && this.canvasTarget) {
+      this.resizeObserver = new ResizeObserver(() => {
+        this.map?.invalidateSize({ animate: false })
+      })
+      this.resizeObserver.observe(this.canvasTarget)
+    }
 
     this.map.on("moveend", () => this.broadcastViewport())
 
@@ -126,9 +139,11 @@ export default class extends Controller {
         }
       })
 
-      this.map.on("dblclick", (e) => {
-        this.startNewMarkerAt(e.latlng.lat, e.latlng.lng)
-      })
+      if (isFinePointer) {
+        this.map.on("dblclick", (e) => {
+          this.startNewMarkerAt(e.latlng.lat, e.latlng.lng)
+        })
+      }
     }
   }
 
@@ -238,7 +253,7 @@ export default class extends Controller {
 
     const pin = L.marker([data.latitude, data.longitude], {
       icon: this.buildPinIcon(data.color_hex, data.icon, { selected: this.selectedMarkerId === data.id }),
-      draggable: this.canEditValue
+      draggable: false
     }).addTo(this.map)
 
     pin.bindTooltip(this.escapeHtml(data.title), { direction: "top", offset: [0, -40] })
@@ -246,13 +261,6 @@ export default class extends Controller {
     pin.on("click", () => {
       this.openMarker(data.id)
     })
-
-    if (this.canEditValue) {
-      pin.on("dragend", (e) => {
-        const pos = e.target.getLatLng()
-        this.persistMarkerPosition(data.id, pos.lat, pos.lng)
-      })
-    }
 
     this.markerLayers.set(data.id, pin)
   }
@@ -410,37 +418,6 @@ export default class extends Controller {
     }
   }
 
-  async persistMarkerPosition(markerId, lat, lng) {
-    const data = this.markerData.get(markerId)
-    if (!data) return
-
-    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content
-    try {
-      const res = await fetch(data.move_url, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRF-Token": csrfToken,
-          Accept: "application/json"
-        },
-        body: JSON.stringify({
-          latitude: Number(lat).toFixed(6),
-          longitude: Number(lng).toFixed(6)
-        })
-      })
-      if (res.ok) {
-        const json = await res.json()
-        if (json.marker) {
-          this.markerData.set(markerId, json.marker)
-        }
-      } else {
-        this.markerLayers.get(markerId)?.setLatLng([data.latitude, data.longitude])
-      }
-    } catch (_) {
-      this.markerLayers.get(markerId)?.setLatLng([data.latitude, data.longitude])
-    }
-  }
-
   fitAll() {
     const L = window.L
     if (!this.map || !L) return
@@ -456,10 +433,11 @@ export default class extends Controller {
       return
     }
 
+    const isMobile = (this.canvasTarget?.clientWidth || window.innerWidth) < 640
     const group = L.featureGroup(layers)
     this.map.fitBounds(group.getBounds(), {
-      paddingTopLeft: [70, 90],
-      paddingBottomRight: [70, 70],
+      paddingTopLeft: isMobile ? [28, 60] : [56, 64],
+      paddingBottomRight: isMobile ? [28, 36] : [56, 48],
       maxZoom: 15
     })
   }

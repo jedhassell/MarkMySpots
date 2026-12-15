@@ -14,7 +14,7 @@ class Map < ApplicationRecord
     new edit admin api m login logout metrics
   ].freeze
 
-  has_many :markers, -> { order(created_at: :desc) }, dependent: :destroy
+  has_many :markers, -> { order(Arel.sql("markers.title COLLATE NOCASE ASC"), :id) }, dependent: :destroy
   has_many :map_views, dependent: :destroy
 
   attr_reader :edit_secret

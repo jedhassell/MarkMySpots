@@ -1,0 +1,11 @@
+<%= render partial: "markers/card", collection: markers, as: :marker %>
+<div id="markers_empty_state" class="<%= 'hidden' if markers.any? %> text-center py-10 px-4">
+  <p class="text-sm font-semibold text-[#2B2721]">No spots yet</p>
+  <p class="text-xs text-[#6B6456] mt-1">
+    <% if can_edit %>
+      Search above, click <strong>Add Spot</strong>, or double-click anywhere on the map.
+    <% else %>
+      Unlock this map to start adding spots.
+    <% end %>
+  </p>
+</div>

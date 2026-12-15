@@ -2,8 +2,8 @@
   <%= render "markers/detail", map: @map, marker: @marker, can_edit: @can_edit %>
 <% end %>
 
-<%= turbo_stream.replace dom_id(@marker, :card) do %>
-  <%= render "markers/card", marker: @marker %>
+<%= turbo_stream.update "markers_list" do %>
+  <%= render "markers/list", markers: @map.markers.with_rich_text_content.with_attached_photos, can_edit: @can_edit %>
 <% end %>
 
 <%= turbo_stream.append "map_sync" do %>

@@ -1,4 +1,4 @@
-<div class="h-full flex flex-col overflow-hidden">
+<div class="min-h-0 flex flex-col overflow-hidden">
   <!-- Header -->
   <div class="px-5 py-3.5 border-b border-[#E3DCCD] flex items-center justify-between gap-3 bg-[#F5F1E8]">
     <h2 class="font-editorial mms-panel-h2 text-[#151A1E]"><%= marker.new_record? ? "New spot" : "Edit spot" %></h2>
@@ -13,12 +13,12 @@
   <!-- Streamlined 4-Section Form -->
   <%= form_with model: marker,
       url: marker.new_record? ? map_markers_path(map.slug) : map_marker_path(map.slug, marker),
-      class: "flex-1 flex flex-col overflow-hidden",
+      class: "min-h-0 flex flex-col overflow-hidden",
       data: { controller: "photo-preview" } do |f| %>
     <%= f.hidden_field :latitude %>
     <%= f.hidden_field :longitude %>
 
-    <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+    <div class="min-h-0 overflow-y-auto px-5 py-4 space-y-4">
       <% if marker.errors.any? %>
         <div class="rounded-md bg-rose-50 p-3 border border-rose-200 text-xs text-rose-800">
           <ul class="list-disc pl-4 space-y-0.5">
