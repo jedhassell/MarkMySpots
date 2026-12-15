@@ -1,0 +1,23 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require_relative "../app/services/map_preview_renderer"
+
+output_path = ARGV[0]
+if output_path.nil? || output_path.empty?
+  warn "Usage: render_map_preview OUTPUT_PATH"
+  exit 2
+end
+
+if Vips.respond_to?(:concurrency_set)
+  begin
+    Vips.concurrency_set(1)
+  rescue StandardError
+    nil
+  end
+end
+
+payload = JSON.parse($stdin.read)
+jpeg_bytes = MapPreviewRenderer.from_payload(payload).render_jpeg
+File.binwrite(output_path, jpeg_bytes)

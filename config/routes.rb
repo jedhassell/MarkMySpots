@@ -33,5 +33,5 @@ Rails.application.routes.draw do
   post "/:slug/unlock", to: "maps#unlock", as: :unlock_map, constraints: slug_constraint
   delete "/:slug/unlock", to: "maps#lock", as: :lock_map, constraints: slug_constraint
   patch "/:slug", to: "maps#update", constraints: slug_constraint
-  get "/:slug", to: "maps#show", as: :map, constraints: slug_constraint
+  get "/:slug", to: "maps#show", as: :map, constraints: slug_constraint, format: false
 end

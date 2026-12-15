@@ -2,6 +2,8 @@ require "net/http"
 require "uri"
 require "erb"
 require "fileutils"
+require "json"
+require "rbconfig"
 require "vips"
 
 class MapPreviewRenderer
@@ -9,6 +11,17 @@ class MapPreviewRenderer
   HEIGHT = 630
   TILE_SIZE = 256
   MAX_PREVIEW_PINS = 150
+  MAX_TILE_FETCH_THREADS = 4
+  SUBPROCESS_TIMEOUT_SECONDS = 15
+  RENDER_MUTEX = Mutex.new
+
+  if Vips.respond_to?(:concurrency_set)
+    begin
+      Vips.concurrency_set(1)
+    rescue StandardError
+      nil
+    end
+  end
 
   BASEMAP_CONFIGS = {
     "voyager" => {
@@ -51,10 +64,33 @@ class MapPreviewRenderer
     new(map).render_or_cached
   end
 
-  def initialize(map)
+  def self.from_payload(payload)
+    new(
+      nil,
+      title: payload["title"] || payload[:title],
+      basemap: payload["basemap"] || payload[:basemap],
+      markers: payload["markers"] || payload[:markers] || []
+    )
+  end
+
+  def initialize(map = nil, title: nil, basemap: nil, markers: nil)
     @map = map
-    @markers = map.markers.to_a
-    @config = BASEMAP_CONFIGS[map.basemap] || BASEMAP_CONFIGS["voyager"]
+    @title = (map ? map.title : title).to_s
+    @basemap = (map ? map.basemap : basemap).to_s
+    @marker_points = if map
+      map.markers.map do |m|
+        { lat: m.latitude.to_f, lng: m.longitude.to_f, hex: m.color_meta[:hex] }
+      end
+    else
+      Array(markers).map do |m|
+        {
+          lat: (m["lat"] || m[:lat]).to_f,
+          lng: (m["lng"] || m[:lng]).to_f,
+          hex: (m["hex"] || m[:hex] || "#C2412D").to_s
+        }
+      end
+    end
+    @config = BASEMAP_CONFIGS[@basemap] || BASEMAP_CONFIGS["voyager"]
   end
 
   def render_or_cached
@@ -65,16 +101,26 @@ class MapPreviewRenderer
     cache_path = cache_dir.join("#{@map.slug}-#{key}.jpg")
     return File.binread(cache_path) if cache_path.exist?
 
-    bytes = render_jpeg
-    Dir.glob(cache_dir.join("#{@map.slug}-*.jpg")).each do |old_file|
-      File.delete(old_file) if old_file != cache_path.to_s
-    rescue StandardError
-      nil
+    RENDER_MUTEX.synchronize do
+      return File.binread(cache_path) if cache_path.exist?
+
+      tmp_path = cache_dir.join(".tmp-#{Process.pid}-#{Thread.current.object_id}-#{key}.jpg")
+      begin
+        render_via_subprocess(tmp_path)
+        File.rename(tmp_path, cache_path)
+      ensure
+        File.delete(tmp_path) if tmp_path.exist?
+      end
+
+      Dir.glob(cache_dir.join("#{@map.slug}-*.jpg")).each do |old_file|
+        File.delete(old_file) if old_file != cache_path.to_s
+      rescue StandardError
+        nil
+      end
+      File.binread(cache_path)
     end
-    File.binwrite(cache_path, bytes)
-    bytes
   rescue StandardError => e
-    Rails.logger.warn("MapPreviewRenderer failed for '#{@map.slug}': #{e.class}: #{e.message}")
+    Rails.logger.warn("MapPreviewRenderer failed for '#{@map&.slug}': #{e.class}: #{e.message}")
     fallback_bytes
   end
 
@@ -95,19 +141,19 @@ class MapPreviewRenderer
   def compute_viewport
     max_z = @config[:max_zoom]
 
-    if @markers.empty?
+    if @marker_points.empty?
       z = [ 12, max_z ].min
       return [ z, world_x(-122.4194, z), world_y(37.7749, z) ]
     end
 
-    if @markers.size == 1
-      m = @markers.first
+    if @marker_points.size == 1
+      m = @marker_points.first
       z = [ 14, max_z ].min
-      return [ z, world_x(m.longitude.to_f, z), world_y(m.latitude.to_f, z) ]
+      return [ z, world_x(m[:lng], z), world_y(m[:lat], z) ]
     end
 
-    lats = @markers.map { |m| m.latitude.to_f }
-    lngs = @markers.map { |m| m.longitude.to_f }
+    lats = @marker_points.map { |m| m[:lat] }
+    lngs = @marker_points.map { |m| m[:lng] }
     min_lat, max_lat = lats.minmax
     min_lng, max_lng = lngs.minmax
 
@@ -141,56 +187,92 @@ class MapPreviewRenderer
       end
     end
 
-    fetched = {}
-    mutex = Mutex.new
-    threads = coords.map do |tx, ty, wrapped_tx|
-      Thread.new do
-        tile = fetch_composite_tile(zoom, wrapped_tx, ty)
-        mutex.synchronize { fetched[[ tx, ty ]] = tile } if tile
-      end
-    end
-    threads.each(&:join)
-
-    raise "No map tiles could be fetched" if fetched.empty?
+    fetched_bytes = fetch_tile_bytes_pool(coords, zoom)
 
     grid_w = (max_tx - min_tx + 1) * TILE_SIZE
     grid_h = (max_ty - min_ty + 1) * TILE_SIZE
     bg_rgb = @config[:dark_badge] ? [ 34, 38, 46 ] : [ 229, 233, 236 ]
-    grid = (Vips::Image.black(grid_w, grid_h, bands: 3) + bg_rgb).cast(:uchar).copy(interpretation: :srgb)
+    grid = (Vips::Image.black(grid_w, grid_h, bands: 3) + bg_rgb).cast(:uchar).copy(interpretation: :srgb).copy_memory
 
-    coords.each do |tx, ty, _|
-      tile = fetched[[ tx, ty ]]
-      next unless tile
+    decoded_count = 0
+    grid = grid.mutate do |mutable|
+      coords.each do |tx, ty, _|
+        raw = fetched_bytes[[ tx, ty ]]
+        next unless raw
 
-      ox = (tx - min_tx) * TILE_SIZE
-      oy = (ty - min_ty) * TILE_SIZE
-      grid = grid.insert(tile, ox, oy)
+        tile = decode_composite_tile(raw[:base], raw[:overlays])
+        next unless tile
+
+        decoded_count += 1
+        ox = (tx - min_tx) * TILE_SIZE
+        oy = (ty - min_ty) * TILE_SIZE
+        mutable.draw_image!(tile, ox, oy)
+      end
     end
+
+    raise "No map tiles could be fetched" if decoded_count.zero?
 
     crop_x = (top_left_x - (min_tx * TILE_SIZE)).round.clamp(0, [ grid_w - WIDTH, 0 ].max)
     crop_y = (top_left_y - (min_ty * TILE_SIZE)).round.clamp(0, [ grid_h - HEIGHT, 0 ].max)
-    grid.crop(crop_x, crop_y, WIDTH, HEIGHT)
+    grid.crop(crop_x, crop_y, WIDTH, HEIGHT).copy_memory
   end
 
-  def fetch_composite_tile(zoom, x, y)
-    base_bytes = http_get(format(@config[:urls].first, z: zoom, x: x, y: y))
-    return nil if base_bytes.blank?
+  def fetch_tile_bytes_pool(coords, zoom)
+    return {} if coords.empty?
 
+    queue = Queue.new
+    coords.each { |item| queue << item }
+
+    fetched = {}
+    mutex = Mutex.new
+    worker_count = [ MAX_TILE_FETCH_THREADS, coords.size ].min
+    workers = Array.new(worker_count) do
+      Thread.new do
+        loop do
+          item = begin
+            queue.pop(true)
+          rescue ThreadError
+            nil
+          end
+          break unless item
+
+          tx, ty, wrapped_tx = item
+          raw = fetch_tile_bytes(zoom, wrapped_tx, ty)
+          mutex.synchronize { fetched[[ tx, ty ]] = raw } if raw
+        end
+      end
+    end
+    workers.each(&:join)
+    fetched
+  end
+
+  def fetch_tile_bytes(zoom, x, y)
+    base_bytes = http_get(format(@config[:urls].first, z: zoom, x: x, y: y))
+    return nil if base_bytes.nil? || base_bytes.empty?
+
+    overlays = @config[:urls].drop(1).filter_map do |overlay_template|
+      ov_bytes = http_get(format(overlay_template, z: zoom, x: x, y: y))
+      ov_bytes if ov_bytes && !ov_bytes.empty?
+    end
+
+    { base: base_bytes, overlays: overlays }
+  rescue StandardError
+    nil
+  end
+
+  def decode_composite_tile(base_bytes, overlay_bytes_list)
     tile = Vips::Image.new_from_buffer(base_bytes, "")
     tile = tile.extract_band(0, n: 3) if tile.bands > 3
     tile = tile.bandjoin([ tile, tile ]) if tile.bands == 1
 
-    @config[:urls].drop(1).each do |overlay_template|
-      ov_bytes = http_get(format(overlay_template, z: zoom, x: x, y: y))
-      next if ov_bytes.blank?
-
+    overlay_bytes_list.each do |ov_bytes|
       ov = Vips::Image.new_from_buffer(ov_bytes, "")
       tile = tile.composite(ov, :over).extract_band(0, n: 3)
     rescue StandardError
       next
     end
 
-    tile.cast(:uchar)
+    tile.cast(:uchar).copy(interpretation: :srgb).copy_memory
   rescue StandardError
     nil
   end
@@ -210,11 +292,11 @@ class MapPreviewRenderer
   end
 
   def draw_markers(canvas, zoom, top_left_x, top_left_y)
-    pins = @markers.map do |m|
+    pins = @marker_points.map do |m|
       {
-        x: (world_x(m.longitude.to_f, zoom) - top_left_x).round,
-        y: (world_y(m.latitude.to_f, zoom) - top_left_y).round,
-        rgb: hex_to_rgb(m.color_meta[:hex])
+        x: (world_x(m[:lng], zoom) - top_left_x).round,
+        y: (world_y(m[:lat], zoom) - top_left_y).round,
+        rgb: hex_to_rgb(m[:hex])
       }
     end.select { |p| p[:x].between?(10, WIDTH - 10) && p[:y].between?(10, HEIGHT - 10) }
        .first(MAX_PREVIEW_PINS)
@@ -222,17 +304,19 @@ class MapPreviewRenderer
 
     return canvas if pins.empty?
 
-    # Cache supersampled 2x RGBA pin stamps per color for fast rendering on large maps
+    # Cache supersampled 2x RGBA pin stamps per color and composite all pins in one flat libvips call
     pin_stamps = {}
-    out = canvas
+    overlays = []
+    xs = []
+    ys = []
     pins.each do |pin|
       stamp = (pin_stamps[pin[:rgb]] ||= build_pin_stamp(pin[:rgb]))
-      # Anchor pin bottom-center at (pin[:x], pin[:y])
-      left = pin[:x] - (stamp.width / 2)
-      top = pin[:y] - stamp.height + 6
-      out = composite_at(out, stamp, left, top)
+      overlays << stamp
+      xs << (pin[:x] - (stamp.width / 2))
+      ys << (pin[:y] - stamp.height + 6)
     end
-    out
+
+    canvas.composite(overlays, :over, x: xs, y: ys).extract_band(0, n: 3).copy_memory
   end
 
   def build_pin_stamp(rgb)
@@ -243,38 +327,45 @@ class MapPreviewRenderer
     cy = 44
 
     # Soft ground shadow
-    shadow_alpha = Vips::Image.black(w, h).draw_circle(110, cx, 108, 22, fill: true).gaussblur(5.0)
+    shadow_alpha = Vips::Image.black(w, h).mutate do |m|
+      m.draw_circle!(110, cx, 108, 22, fill: true)
+    end.gaussblur(5.0).copy_memory
     shadow = solid_rgba(w, h, [ 15, 23, 42 ], shadow_alpha)
 
     # White outer border (teardrop = circle + tapered stem)
-    outer = Vips::Image.black(w, h)
-    outer = outer.draw_circle(255, cx, cy, 36, fill: true)
-    (0..54).each do |dy|
-      r = [ (34.0 * (1.0 - (dy / 56.0) ** 0.85)).round, 2 ].max
-      outer = outer.draw_circle(255, cx, cy + 12 + dy, r, fill: true)
+    outer = Vips::Image.black(w, h).mutate do |m|
+      m.draw_circle!(255, cx, cy, 36, fill: true)
+      (0..54).each do |dy|
+        r = [ (34.0 * (1.0 - (dy / 56.0) ** 0.85)).round, 2 ].max
+        m.draw_circle!(255, cx, cy + 12 + dy, r, fill: true)
+      end
     end
     white_pin = solid_rgba(w, h, [ 255, 255, 255 ], outer)
 
     # Colored inner teardrop
-    inner = Vips::Image.black(w, h)
-    inner = inner.draw_circle(255, cx, cy, 29, fill: true)
-    (0..45).each do |dy|
-      r = [ (27.0 * (1.0 - (dy / 47.0) ** 0.85)).round, 1 ].max
-      inner = inner.draw_circle(255, cx, cy + 12 + dy, r, fill: true)
+    inner = Vips::Image.black(w, h).mutate do |m|
+      m.draw_circle!(255, cx, cy, 29, fill: true)
+      (0..45).each do |dy|
+        r = [ (27.0 * (1.0 - (dy / 47.0) ** 0.85)).round, 1 ].max
+        m.draw_circle!(255, cx, cy + 12 + dy, r, fill: true)
+      end
     end
     colored_pin = solid_rgba(w, h, rgb, inner)
 
     # Crisp white center dot
-    dot_alpha = Vips::Image.black(w, h).draw_circle(255, cx, cy, 11, fill: true)
+    dot_alpha = Vips::Image.black(w, h).mutate do |m|
+      m.draw_circle!(255, cx, cy, 11, fill: true)
+    end
     dot = solid_rgba(w, h, [ 255, 255, 255 ], dot_alpha)
 
-    pin = shadow.composite(white_pin, :over).composite(colored_pin, :over).composite(dot, :over)
-    pin.resize(0.5, kernel: :lanczos3)
+    shadow.composite([ white_pin, colored_pin, dot ], :over)
+          .resize(0.5, kernel: :lanczos3)
+          .copy_memory
   end
 
   def draw_title_badge(canvas)
-    title_str = ERB::Util.html_escape(@map.title.to_s.truncate(38))
-    spots_label = @markers.size == 1 ? "1 spot" : "#{@markers.size} spots"
+    title_str = ERB::Util.html_escape(truncate_text(@title, 38))
+    spots_label = @marker_points.size == 1 ? "1 spot" : "#{@marker_points.size} spots"
     sub_str = ERB::Util.html_escape("#{spots_label}  ·  Mark My Spots")
 
     title_mask = Vips::Image.text(title_str, font: "Sans Bold 21", dpi: 96)
@@ -289,31 +380,34 @@ class MapPreviewRenderer
     title_rgb = @config[:dark_badge] ? [ 248, 250, 252 ] : [ 21, 26, 30 ]
     sub_rgb = @config[:dark_badge] ? [ 148, 163, 184 ] : [ 94, 87, 74 ]
 
-    card = solid_rgba(card_w, card_h, bg_rgb, 240)
-    # 2px border
-    card = card.draw_rect(border_rgb + [ 255 ], 0, 0, card_w, 2, fill: true)
-    card = card.draw_rect(border_rgb + [ 255 ], 0, card_h - 2, card_w, 2, fill: true)
-    card = card.draw_rect(border_rgb + [ 255 ], 0, 0, 2, card_h, fill: true)
-    card = card.draw_rect(border_rgb + [ 255 ], card_w - 2, 0, 2, card_h, fill: true)
+    card = solid_rgba(card_w, card_h, bg_rgb, 240).copy_memory.mutate do |m|
+      # 2px border
+      m.draw_rect!(border_rgb + [ 255 ], 0, 0, card_w, 2, fill: true)
+      m.draw_rect!(border_rgb + [ 255 ], 0, card_h - 2, card_w, 2, fill: true)
+      m.draw_rect!(border_rgb + [ 255 ], 0, 0, 2, card_h, fill: true)
+      m.draw_rect!(border_rgb + [ 255 ], card_w - 2, 0, 2, card_h, fill: true)
 
-    # Vermilion accent bar on the left edge of the card
-    card = card.draw_rect([ 194, 65, 45, 255 ], 0, 0, 6, card_h, fill: true)
+      # Vermilion accent bar on the left edge of the card
+      m.draw_rect!([ 194, 65, 45, 255 ], 0, 0, 6, card_h, fill: true)
 
-    # Small vermilion pin dot
-    card = card.draw_circle([ 194, 65, 45, 255 ], 34, 42, 11, fill: true)
-    card = card.draw_circle([ 255, 255, 255, 255 ], 34, 42, 4, fill: true)
+      # Small vermilion pin dot
+      m.draw_circle!([ 194, 65, 45, 255 ], 34, 42, 11, fill: true)
+      m.draw_circle!([ 255, 255, 255, 255 ], 34, 42, 4, fill: true)
+    end
 
     # Composite title and subtitle text onto card
     title_img = solid_rgba(title_mask.width, title_mask.height, title_rgb, title_mask)
     sub_img = solid_rgba(sub_mask.width, sub_mask.height, sub_rgb, sub_mask)
-
-    card = composite_at(card, title_img, 60, 18)
-    card = composite_at(card, sub_img, 60, 50)
+    card = card.composite([ title_img, sub_img ], :over, x: [ 60, 60 ], y: [ 18, 50 ]).copy_memory
 
     # Subtle drop shadow behind card
-    shadow = solid_rgba(card_w, card_h, [ 15, 23, 42 ], 65)
-    out = composite_at(canvas, shadow, 40, HEIGHT - card_h - 28)
-    composite_at(out, card, 34, HEIGHT - card_h - 34)
+    shadow = solid_rgba(card_w, card_h, [ 15, 23, 42 ], 65).copy_memory
+    canvas.composite(
+      [ shadow, card ],
+      :over,
+      x: [ 40, 34 ],
+      y: [ HEIGHT - card_h - 28, HEIGHT - card_h - 34 ]
+    ).extract_band(0, n: 3).copy_memory
   end
 
   def solid_rgba(width, height, rgb, alpha)
@@ -323,25 +417,77 @@ class MapPreviewRenderer
     else
       (Vips::Image.black(width, height) + alpha).cast(:uchar)
     end
-    rgb_img.bandjoin(alpha_img).copy(interpretation: :srgb)
+    rgb_img.bandjoin(alpha_img).copy(interpretation: :srgb).copy_memory
   end
 
-  def composite_at(base, overlay, x, y)
-    # Clip overlay safely to base image bounds
-    bx = [ x, 0 ].max
-    by = [ y, 0 ].max
-    ox = bx - x
-    oy = by - y
-    cw = [ overlay.width - ox, base.width - bx ].min
-    ch = [ overlay.height - oy, base.height - by ].min
-    return base if cw <= 0 || ch <= 0
+  def render_via_subprocess(tmp_path)
+    script_path = Rails.root.join("bin", "render_map_preview").to_s
+    payload = JSON.generate(
+      title: @title,
+      basemap: @basemap,
+      markers: @marker_points
+    )
 
-    cropped_ov = overlay.crop(ox, oy, cw, ch)
-    base_rgba = base.bands == 3 ? base.bandjoin(255) : base
-    region = base_rgba.crop(bx, by, cw, ch)
-    blended = region.composite(cropped_ov, :over)
-    blended = blended.extract_band(0, n: base.bands) if blended.bands != base.bands
-    base.insert(blended, bx, by)
+    in_r, in_w = IO.pipe
+    err_r, err_w = IO.pipe
+    err_chunks = +""
+    pid = Process.spawn(
+      { "VIPS_CONCURRENCY" => "1" },
+      RbConfig.ruby,
+      script_path,
+      tmp_path.to_s,
+      in: in_r,
+      out: File::NULL,
+      err: err_w
+    )
+    in_r.close
+    err_w.close
+
+    in_w.write(payload)
+    in_w.close
+
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + SUBPROCESS_TIMEOUT_SECONDS
+    status = nil
+    loop do
+      err_chunks << drain_nonblock(err_r)
+      _, status = Process.waitpid2(pid, Process::WNOHANG)
+      break if status
+
+      if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+        begin
+          Process.kill("KILL", pid)
+        rescue Errno::ESRCH
+          nil
+        end
+        Process.waitpid2(pid)
+        raise "MapPreviewRenderer subprocess timed out after #{SUBPROCESS_TIMEOUT_SECONDS}s"
+      end
+      sleep 0.02
+    end
+    err_chunks << (err_r.read || "")
+
+    unless status.success? && tmp_path.exist? && tmp_path.size >= 100
+      raise "MapPreviewRenderer subprocess failed (status=#{status.exitstatus}): #{err_chunks.strip}"
+    end
+  ensure
+    in_r&.close unless in_r&.closed?
+    in_w&.close unless in_w&.closed?
+    err_r&.close unless err_r&.closed?
+    err_w&.close unless err_w&.closed?
+  end
+
+  def drain_nonblock(io)
+    buf = +""
+    loop do
+      buf << io.read_nonblock(4096)
+    end
+  rescue IO::WaitReadable, EOFError
+    buf
+  end
+
+  def truncate_text(str, max_len)
+    s = str.to_s
+    s.length > max_len ? "#{s[0, max_len - 3]}..." : s
   end
 
   def hex_to_rgb(hex)
