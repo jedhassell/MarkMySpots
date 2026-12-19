@@ -58,10 +58,10 @@
 
       <!-- Create Map Card (Above the fold on mobile, right column on desktop) -->
       <div class="lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:row-span-2 lg:self-center">
-        <div class="bg-[#FCFBF7] rounded-lg p-5 sm:p-8 border border-[#CFC6B4] shadow-[5px_5px_0_#E4DCCB] sm:shadow-[6px_6px_0_#E4DCCB]" data-controller="create-map">
+        <div class="bg-[#FCFBF7] rounded-lg p-5 sm:p-8 border border-[#CFC6B4] shadow-[5px_5px_0_#E4DCCB] sm:shadow-[6px_6px_0_#E4DCCB]">
           <div class="mb-4 sm:mb-6">
             <h2 class="font-editorial mms-card-h2 leading-tight text-[#151A1E]">Create a new map</h2>
-            <p class="text-xs sm:text-sm text-[#645D50] mt-1">Ready to share immediately. Edit with your map key anytime.</p>
+            <p class="text-xs sm:text-sm text-[#645D50] mt-1">Ready to share immediately.</p>
           </div>
 
           <% if @map.errors.any? %>
@@ -86,21 +86,13 @@
             </div>
 
             <div class="rounded-md bg-[#F5F1E8] p-3.5 sm:p-4 border border-[#DCD4C3] space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <%= f.label :edit_secret, "Map Key", class: "text-[0.78rem] font-semibold tracking-[0.02em] text-[#2B2721]" %>
-                <button type="button"
-                        data-action="create-map#generateSecret"
-                        class="font-mono-label text-[11px] font-medium text-[#C2412D] hover:text-white bg-[#FCFBF7] hover:bg-[#C2412D] border border-[#D5CCB9] hover:border-[#C2412D] px-2.5 py-1 rounded transition cursor-pointer">
-                  Generate Key
-                </button>
-              </div>
+              <%= f.label :edit_secret, "Map Edit Key", class: "block text-[0.78rem] font-semibold tracking-[0.02em] text-[#2B2721]" %>
               <%= f.text_field :edit_secret,
                   autocomplete: "off",
-                  placeholder: "Optional, leave blank so anyone can edit",
-                  data: { create_map_target: "secret" },
+                  placeholder: "Optional, only people with key can edit",
                   class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 py-2 text-base sm:text-sm font-mono text-[#151A1E] placeholder:font-sans placeholder:text-sm placeholder:text-[#9A9282] focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
               <p class="text-xs text-[#645D50] leading-relaxed">
-                A password for editing this map. Anyone with the link can view it, while only people with the Map Key can add or edit spots.
+                Leave blank to allow anyone to edit. Key cannot be added later.
               </p>
             </div>
 
