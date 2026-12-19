@@ -432,6 +432,8 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_not_includes response.body, "No notes yet."
     assert_select 'a[aria-label="Open in Google Maps"][href=?]', bare_marker.google_maps_url, text: ""
+    assert_select 'a[aria-label="Edit spot"]', text: ""
+    assert_select 'button[aria-label="Delete spot"]', text: ""
     assert_not_includes response.body, "overflow-y-auto px-5 py-4 space-y-5"
 
     photo_marker = map.markers.create!(title: "Photo Only Spot", latitude: 37.77, longitude: -122.43)
