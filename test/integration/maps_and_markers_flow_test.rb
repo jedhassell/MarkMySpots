@@ -281,6 +281,15 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Total Views"
     assert_includes response.body, "Newest Maps"
     assert_includes response.body, "Newest Markers"
+    assert_not_includes response.body, ">Home<"
+    assert_includes response.body, 'href="#all-maps"'
+    assert_includes response.body, 'href="#last-14-days"'
+    assert_includes response.body, 'href="#newest-maps"'
+    assert_includes response.body, 'href="#newest-markers"'
+    assert_includes response.body, 'id="all-maps"'
+    assert_includes response.body, 'id="last-14-days"'
+    assert_includes response.body, 'id="newest-maps"'
+    assert_includes response.body, 'id="newest-markers"'
     assert response.body.index(map.title) < response.body.index(newer_map.title), "Expected higher-view map first in default views sort"
 
     # Sort toggle: most recent puts newer map before higher-view older map
@@ -366,6 +375,38 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_equal "Open Trail Guide Updated", map.title
     assert map.open_for_editing?
     assert_not map.secret_protected?
+  end
+
+  test "marker detail omits placeholder and collapses spacing when notes are blank" do
+    map = Map.create!(title: "Compact Detail Map", slug: "compact-detail-map")
+
+    bare_marker = map.markers.create!(title: "Plain Spot", latitude: 37.76, longitude: -122.42)
+    get map_marker_path(map.slug, bare_marker)
+    assert_response :success
+    assert_not_includes response.body, "No notes yet."
+    assert_select 'a[aria-label="Open in Google Maps"][href=?]', bare_marker.google_maps_url, text: ""
+    assert_not_includes response.body, "overflow-y-auto px-5 py-4 space-y-5"
+
+    photo_marker = map.markers.create!(title: "Photo Only Spot", latitude: 37.77, longitude: -122.43)
+    photo_marker.photos.attach(io: StringIO.new(minimal_png), filename: "spot.png", content_type: "image/png")
+    get map_marker_path(map.slug, photo_marker)
+    assert_response :success
+    assert_not_includes response.body, "No notes yet."
+    assert_select 'a[aria-label="Open in Google Maps"][href=?]', photo_marker.google_maps_url, text: ""
+    assert_includes response.body, "spot.png"
+    assert_includes response.body, "overflow-y-auto px-5 py-4 space-y-5"
+
+    noted_marker = map.markers.create!(
+      title: "Noted Spot",
+      latitude: 37.78,
+      longitude: -122.44,
+      content: "<div>Great coffee here.</div>"
+    )
+    get map_marker_path(map.slug, noted_marker)
+    assert_response :success
+    assert_select 'a[aria-label="Open in Google Maps"][href=?]', noted_marker.google_maps_url, text: ""
+    assert_includes response.body, "Great coffee here."
+    assert_includes response.body, "overflow-y-auto px-5 py-4 space-y-5"
   end
 
   private
