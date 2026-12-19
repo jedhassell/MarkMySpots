@@ -41,7 +41,7 @@ class MapsController < ApplicationController
       else
         flash[:alert] = "That edit link key wasn't valid. Opened in read-only mode."
       end
-      return redirect_to map_path(@map.slug)
+      return redirect_to map_path(@map.slug, spot: params[:spot].presence)
     end
 
     @map.map_views.create(ip_address: request.headers["CF-Connecting-IP"].presence || request.remote_ip)

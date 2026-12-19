@@ -409,6 +409,19 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "overflow-y-auto px-5 py-4 space-y-5"
   end
 
+  test "renders locate me button and preserves spot deep link query param" do
+    map = Map.create!(title: "Deep Link Map", slug: "deep-link-map", edit_secret: "map-key-123")
+    marker = map.markers.create!(title: "Target Spot", latitude: 37.76, longitude: -122.42)
+
+    get map_path(map.slug, spot: marker.id)
+    assert_response :success
+    assert_select 'button[data-action="map#locateMe"][aria-label="Locate me"]'
+    assert_includes response.body, %(<link rel="canonical" href="http://www.example.com/#{map.slug}">)
+
+    get map_path(map.slug, secret: "map-key-123", spot: marker.id)
+    assert_redirected_to map_path(map.slug, spot: marker.id)
+  end
+
   private
 
   def minimal_png

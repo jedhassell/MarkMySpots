@@ -53,7 +53,7 @@ const ICON_SVG_INNER = {
 }
 
 export default class extends Controller {
-  static targets = ["canvas", "panelWrapper", "panelFrame", "dropPinBtn", "dropPinLabel", "dropPinHint", "basemapOption"]
+  static targets = ["canvas", "panelWrapper", "panelFrame", "dropPinBtn", "dropPinLabel", "dropPinHint", "basemapOption", "locateBtn"]
   static values = {
     slug: String,
     basemap: { type: String, default: "voyager" },
@@ -70,6 +70,8 @@ export default class extends Controller {
     this.tempMarker = null
     this.dropPinMode = false
     this.reverseGeocodeAbort = null
+    this.userLocationLayer = null
+    this.locating = false
 
     await this.ensureLeaflet()
     this.initMap()
@@ -98,6 +100,10 @@ export default class extends Controller {
     if (this.reverseGeocodeAbort) {
       this.reverseGeocodeAbort.abort()
       this.reverseGeocodeAbort = null
+    }
+    if (this.userLocationLayer && this.map) {
+      this.map.removeLayer(this.userLocationLayer)
+      this.userLocationLayer = null
     }
     if (this.map) {
       this.map.remove()
@@ -206,8 +212,118 @@ export default class extends Controller {
 
   loadInitialMarkers() {
     this.markersValue.forEach((m) => this.upsertMarker(m))
-    this.fitAll()
+    const initialSpotId = this.spotIdFromUrl()
+    const initialSpot = initialSpotId ? this.markerData.get(initialSpotId) : null
+
+    if (initialSpot) {
+      this.map.setView([initialSpot.latitude, initialSpot.longitude], 15)
+      this.openMarker(initialSpotId, { updateUrl: false })
+    } else {
+      this.fitAll()
+      if (initialSpotId) this.syncSpotUrl(null)
+    }
     this.broadcastViewport()
+  }
+
+  locateMe() {
+    if (!navigator.geolocation) {
+      alert("Geolocation is not supported by your browser.")
+      return
+    }
+    if (this.locating) return
+
+    this.locating = true
+    if (this.hasLocateBtnTarget) {
+      this.locateBtnTarget.classList.add("animate-pulse", "text-[#2563EB]")
+      this.locateBtnTarget.setAttribute("aria-busy", "true")
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        this.locating = false
+        if (this.hasLocateBtnTarget) {
+          this.locateBtnTarget.classList.remove("animate-pulse")
+          this.locateBtnTarget.removeAttribute("aria-busy")
+        }
+        if (!this.map || !window.L) return
+
+        const { latitude, longitude, accuracy } = position.coords
+        const L = window.L
+
+        if (this.userLocationLayer) {
+          this.map.removeLayer(this.userLocationLayer)
+        }
+
+        const layers = []
+        if (accuracy > 0) {
+          layers.push(
+            L.circle([latitude, longitude], {
+              radius: Math.min(accuracy, 2000),
+              color: "#2563EB",
+              weight: 1,
+              opacity: 0.3,
+              fillColor: "#3B82F6",
+              fillOpacity: 0.12,
+              interactive: false
+            })
+          )
+        }
+
+        layers.push(
+          L.marker([latitude, longitude], {
+            interactive: false,
+            icon: L.divIcon({
+              className: "mms-user-location-wrapper",
+              html: '<div class="mms-user-location"><span class="mms-user-location__pulse"></span><span class="mms-user-location__dot"></span></div>',
+              iconSize: [20, 20],
+              iconAnchor: [10, 10]
+            })
+          })
+        )
+
+        this.userLocationLayer = L.layerGroup(layers).addTo(this.map)
+        this.map.flyTo([latitude, longitude], Math.max(this.map.getZoom(), 14), {
+          duration: 0.75
+        })
+      },
+      (err) => {
+        this.locating = false
+        if (this.hasLocateBtnTarget) {
+          this.locateBtnTarget.classList.remove("animate-pulse", "text-[#2563EB]")
+          this.locateBtnTarget.removeAttribute("aria-busy")
+        }
+
+        if (err.code === err.PERMISSION_DENIED) {
+          alert("Location access was denied. Enable location permissions in your browser settings to use Locate me.")
+        } else if (err.code === err.TIMEOUT) {
+          alert("Timed out trying to find your location. Please try again.")
+        } else {
+          alert("Unable to determine your location right now.")
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    )
+  }
+
+  spotIdFromUrl() {
+    const raw = new URLSearchParams(window.location.search).get("spot")
+    if (!raw || !/^\d+$/.test(raw)) return null
+    const id = Number(raw)
+    return id > 0 ? id : null
+  }
+
+  syncSpotUrl(markerId) {
+    const url = new URL(window.location.href)
+    if (markerId) {
+      url.searchParams.set("spot", String(markerId))
+    } else {
+      url.searchParams.delete("spot")
+    }
+    const next = `${url.pathname}${url.search}${url.hash}`
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`
+    if (next !== current) {
+      window.history.replaceState(window.history.state, "", next)
+    }
   }
 
   buildPinIcon(colorHex, iconKey, { selected = false, temp = false } = {}) {
@@ -279,11 +395,12 @@ export default class extends Controller {
     }
   }
 
-  openMarker(markerId) {
+  openMarker(markerId, { updateUrl = true } = {}) {
     const data = this.markerData.get(markerId)
     if (!data) return
 
     this.setSelectedMarker(markerId)
+    if (updateUrl) this.syncSpotUrl(markerId)
     this.showPanel()
     this.panelFrameTarget.src = data.show_url
   }
@@ -345,6 +462,7 @@ export default class extends Controller {
 
     this.placeTempMarker(lat, lng)
     this.setSelectedMarker(null)
+    this.syncSpotUrl(null)
 
     let resolvedAddress = address
     if (!resolvedAddress && this.reverseGeocodeUrlValue) {
@@ -412,6 +530,7 @@ export default class extends Controller {
     if (action === "upsert" && marker) {
       this.upsertMarker(marker)
       this.setSelectedMarker(marker.id)
+      this.syncSpotUrl(marker.id)
       this.map.panTo([marker.latitude, marker.longitude])
     } else if (action === "delete" && markerId) {
       this.removeMarker(Number(markerId))
@@ -456,6 +575,7 @@ export default class extends Controller {
   closePanel() {
     this.clearTempMarker()
     this.setSelectedMarker(null)
+    this.syncSpotUrl(null)
     this.panelFrameTarget.innerHTML = ""
     this.panelFrameTarget.removeAttribute("src")
     this.panelWrapperTarget.classList.add("hidden")
