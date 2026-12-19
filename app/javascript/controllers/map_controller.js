@@ -212,16 +212,15 @@ export default class extends Controller {
 
   loadInitialMarkers() {
     this.markersValue.forEach((m) => this.upsertMarker(m))
-    const initialSpotId = this.spotIdFromUrl()
-    const initialSpot = initialSpotId ? this.markerData.get(initialSpotId) : null
+    this.fitAll()
 
-    if (initialSpot) {
-      this.map.setView([initialSpot.latitude, initialSpot.longitude], 15)
+    const initialSpotId = this.spotIdFromUrl()
+    if (initialSpotId && this.markerData.has(initialSpotId)) {
       this.openMarker(initialSpotId, { updateUrl: false })
-    } else {
-      this.fitAll()
-      if (initialSpotId) this.syncSpotUrl(null)
+    } else if (initialSpotId) {
+      this.syncSpotUrl(null)
     }
+
     this.broadcastViewport()
   }
 
