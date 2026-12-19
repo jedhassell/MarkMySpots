@@ -85,6 +85,36 @@ class MarkerTest < ActiveSupport::TestCase
       "https://www.google.com/maps/search/?api=1&query=38.353401%2C-122.721984",
       bare_pin.google_maps_url
     )
+
+    street_only = @map.markers.new(
+      title: "Golden Gate Overlook",
+      address: "Langdon Ct, Presidio, San Francisco, CA",
+      latitude: 37.801291,
+      longitude: -122.478599
+    )
+    assert_equal(
+      "https://www.google.com/maps/search/?api=1&query=Golden+Gate+Overlook%2C+Langdon+Ct%2C+Presidio%2C+San+Francisco%2C+CA",
+      street_only.google_maps_url
+    )
+
+    vague_addresses = [
+      "United States",
+      "California, United States",
+      "16 minute bike ride from station"
+    ]
+    vague_addresses.each do |vague|
+      spot = @map.markers.new(
+        title: "Random Pin",
+        address: vague,
+        latitude: 38.372886,
+        longitude: -123.202057
+      )
+      assert_equal(
+        "https://www.google.com/maps/search/?api=1&query=38.372886%2C-123.202057",
+        spot.google_maps_url,
+        "Expected coordinate fallback for vague address #{vague.inspect}"
+      )
+    end
   end
 
   test "touches parent map updated_at when markers change" do

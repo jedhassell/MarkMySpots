@@ -23,6 +23,7 @@ class Marker < ApplicationRecord
 
   ALLOWED_PHOTO_TYPES = %w[image/png image/jpeg image/webp image/gif].freeze
   MAX_PHOTO_SIZE = 15.megabytes
+  STREET_ADDRESS_PATTERN = /\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|ct|court|pl|place|way|hwy|highway|pkwy|parkway|cir|circle|ter|terrace|trl|trail|sq|square|pier|alley|row|walk|plaza|broadway|rue|via|calle|strasse|straße)\b|&/i
 
   belongs_to :map, touch: true
   has_rich_text :content
@@ -53,7 +54,7 @@ class Marker < ApplicationRecord
 
   def google_maps_url
     query =
-      if address.present?
+      if specific_address?
         if title.present? && !address.downcase.start_with?(title.downcase)
           "#{title}, #{address}"
         else
@@ -85,6 +86,14 @@ class Marker < ApplicationRecord
   end
 
   private
+
+  def specific_address?
+    parts = address.to_s.split(",").map(&:strip).reject(&:blank?)
+    return false if parts.size < 2
+
+    first = parts.first
+    first.match?(/\d/) || first.match?(STREET_ADDRESS_PATTERN)
+  end
 
   def acceptable_photos
     return unless photos.attached?
