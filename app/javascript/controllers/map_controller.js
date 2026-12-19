@@ -527,10 +527,13 @@ export default class extends Controller {
   handleSync(event) {
     const { action, marker, markerId } = event.detail
     if (action === "upsert" && marker) {
+      const isNew = !this.markerLayers.has(marker.id)
       this.upsertMarker(marker)
       this.setSelectedMarker(marker.id)
       this.syncSpotUrl(marker.id)
-      this.map.panTo([marker.latitude, marker.longitude])
+      if (isNew) {
+        this.map.panTo([marker.latitude, marker.longitude])
+      }
     } else if (action === "delete" && markerId) {
       this.removeMarker(Number(markerId))
     }
