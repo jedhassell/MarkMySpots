@@ -350,7 +350,7 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     get sitemap_path(format: :xml)
     assert_response :success
     assert_includes response.media_type, "xml"
-    assert_includes response.headers["Cache-Control"].to_s, "public"
+    assert_includes response.headers["Cache-Control"].to_s, "no-store"
     assert_includes response.body, "http://www.example.com/"
     assert_includes response.body, "http://www.example.com/example"
     assert_includes response.body, "http://www.example.com/#{user_map.slug}"
