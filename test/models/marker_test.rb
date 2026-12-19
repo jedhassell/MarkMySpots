@@ -87,6 +87,18 @@ class MarkerTest < ActiveSupport::TestCase
     )
   end
 
+  test "touches parent map updated_at when markers change" do
+    old_time = 1.day.ago.change(usec: 0)
+    @map.update_column(:updated_at, old_time)
+
+    marker = @map.markers.create!(title: "Fresh Spot", latitude: 37.76, longitude: -122.42)
+    assert @map.reload.updated_at > old_time
+
+    @map.update_column(:updated_at, old_time)
+    marker.update!(title: "Renamed Spot")
+    assert @map.reload.updated_at > old_time
+  end
+
   private
 
   def minimal_png

@@ -24,7 +24,7 @@ class Marker < ApplicationRecord
   ALLOWED_PHOTO_TYPES = %w[image/png image/jpeg image/webp image/gif].freeze
   MAX_PHOTO_SIZE = 15.megabytes
 
-  belongs_to :map
+  belongs_to :map, touch: true
   has_rich_text :content
   has_many_attached :photos
 
