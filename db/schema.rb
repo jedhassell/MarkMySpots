@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_185500) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_230241) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -67,7 +67,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_185500) do
     t.integer "views_count", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "in_sitemap", default: false, null: false
     t.index ["created_at"], name: "index_maps_on_created_at"
+    t.index ["in_sitemap"], name: "index_maps_on_in_sitemap"
     t.index ["slug"], name: "index_maps_on_slug", unique: true
     t.index ["views_count", "created_at"], name: "index_maps_on_views_count_and_created_at"
   end
@@ -85,6 +87,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_185500) do
     t.index ["created_at"], name: "index_markers_on_created_at"
     t.index ["map_id", "created_at"], name: "index_markers_on_map_id_and_created_at"
   end
+
+# Could not dump table "sqlite_stat1" because of following StandardError
+#   Unknown type '' for column 'tbl'
+
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"

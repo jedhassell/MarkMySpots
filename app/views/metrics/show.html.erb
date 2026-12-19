@@ -86,6 +86,7 @@
               <th class="py-2.5 px-4 text-right">7d Views</th>
               <th class="py-2.5 px-4 text-right">Markers</th>
               <th class="py-2.5 px-4">Access</th>
+              <th class="py-2.5 px-4 text-center">Sitemap</th>
               <th class="py-2.5 px-4 text-right">Created</th>
             </tr>
           </thead>
@@ -109,6 +110,9 @@
                     <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Open</span>
                   <% end %>
                 </td>
+                <td class="py-2.5 px-4 text-center">
+                  <%= render "metrics/sitemap_toggle", map: map, sort: @sort %>
+                </td>
                 <td class="py-2.5 px-4 text-right font-mono-label text-xs text-[#6B6456] whitespace-nowrap">
                   <%= map.created_at.strftime("%b %-d, %Y") %>
                 </td>
@@ -116,7 +120,7 @@
             <% end %>
             <% if @maps.empty? %>
               <tr>
-                <td colspan="6" class="py-8 text-center text-sm text-[#6B6456]">No maps yet.</td>
+                <td colspan="7" class="py-8 text-center text-sm text-[#6B6456]">No maps yet.</td>
               </tr>
             <% end %>
           </tbody>

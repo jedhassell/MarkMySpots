@@ -5,6 +5,7 @@ example.title = "San Francisco Weekend Guide"
 example.description = "A curated weekend loop of viewpoints, bakeries, parks, and coffee spots. Try unlocking edit mode with the secret: demo-secret"
 example.basemap = "voyager"
 example.edit_secret = "demo-secret" if example.new_record?
+example.in_sitemap = true if example.new_record?
 example.save!
 
 spots = [

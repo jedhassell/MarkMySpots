@@ -12,6 +12,7 @@ Rails.application.routes.draw do
   get "/metrics", to: "metrics#show", as: :metrics
   post "/metrics/login", to: "metrics#login", as: :metrics_login
   delete "/metrics/logout", to: "metrics#logout", as: :metrics_logout
+  patch "/metrics/maps/:id/sitemap", to: "metrics#toggle_sitemap", as: :metrics_toggle_sitemap
 
   # Redirect any previously shared /m/:slug links cleanly to /:slug
   get "/m/:slug", to: "maps#legacy_redirect"

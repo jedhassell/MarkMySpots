@@ -10,6 +10,9 @@
 %>
 <% content_for :og_description, (@map.description.presence || default_desc) %>
 <% content_for :og_image, map_preview_url(@map.slug, v: @map.preview_cache_key) %>
+<% unless @map.in_sitemap? %>
+  <% content_for :robots, "noindex, nofollow" %>
+<% end %>
 
 <%
   controllers = @can_edit ? "map search sidebar modal lightbox" : "map sidebar modal lightbox"

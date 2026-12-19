@@ -264,6 +264,11 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Metrics Test Map"
     assert_includes response.headers["Cache-Control"].to_s, "no-store"
 
+    # Unauthenticated sitemap toggle is forbidden and leaves in_sitemap unchanged
+    patch metrics_toggle_sitemap_path(map), as: :turbo_stream
+    assert_response :forbidden
+    assert_not map.reload.in_sitemap?
+
     # Wrong password rejected
     post metrics_login_path, params: { password: "wrong-password" }
     assert_redirected_to metrics_path
@@ -279,6 +284,7 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Metrics Test Map"
     assert_includes response.body, "Coffee Stop"
     assert_includes response.body, "Total Views"
+    assert_includes response.body, "Sitemap"
     assert_includes response.body, "Newest Maps"
     assert_includes response.body, "Newest Markers"
     assert_not_includes response.body, ">Home<"
@@ -297,6 +303,18 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert response.body.index(newer_map.title) < response.body.index(map.title), "Expected newer map first when sort=recent"
 
+    # Toggle sitemap on/off via Turbo Stream
+    assert_not map.reload.in_sitemap?
+    patch metrics_toggle_sitemap_path(map, sort: "views"), as: :turbo_stream
+    assert_response :success
+    assert map.reload.in_sitemap?
+    assert_includes response.body, "On"
+
+    patch metrics_toggle_sitemap_path(map, sort: "views"), as: :turbo_stream
+    assert_response :success
+    assert_not map.reload.in_sitemap?
+    assert_includes response.body, "Off"
+
     # Sign out locks dashboard again
     delete metrics_logout_path
     assert_redirected_to metrics_path
@@ -311,15 +329,18 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
   end
 
   test "serves SEO sitemap with populated maps, canonical tags, JSON-LD, and noindex on metrics" do
-    ex_map = Map.create!(title: "San Francisco Weekend Guide", slug: "example")
+    ex_map = Map.create!(title: "San Francisco Weekend Guide", slug: "example", in_sitemap: true)
     ex_map.markers.create!(title: "Dolores Park", latitude: 37.7596, longitude: -122.4269)
 
-    user_map = Map.create!(title: "Best Tacos in SF", slug: "best-tacos-sf")
+    user_map = Map.create!(title: "Best Tacos in SF", slug: "best-tacos-sf", in_sitemap: true)
     user_map.markers.create!(title: "La Taqueria", latitude: 37.7509, longitude: -122.4181)
 
-    empty_map = Map.create!(title: "Empty Test Map", slug: "empty-test-map")
+    unlisted_map = Map.create!(title: "Private Draft Map", slug: "private-draft-map")
+    unlisted_map.markers.create!(title: "Hidden Gem", latitude: 37.77, longitude: -122.41)
 
-    # Sitemap exposes root, /example, and populated user maps (skipping empty 0-spot maps)
+    empty_map = Map.create!(title: "Empty Test Map", slug: "empty-test-map", in_sitemap: true)
+
+    # Sitemap exposes root, /example, and populated in_sitemap maps (skipping unlisted and empty maps)
     get sitemap_path(format: :xml)
     assert_response :success
     assert_includes response.media_type, "xml"
@@ -327,6 +348,7 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "http://www.example.com/"
     assert_includes response.body, "http://www.example.com/example"
     assert_includes response.body, "http://www.example.com/#{user_map.slug}"
+    assert_not_includes response.body, unlisted_map.slug
     assert_not_includes response.body, empty_map.slug
 
     # Landing page has canonical tag, JSON-LD WebApplication schema, and no noindex
@@ -345,12 +367,17 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_includes response.body, '<link rel="canonical" href="http://www.example.com/example">'
     assert_not_includes response.body, "noindex"
 
-    # User-created maps are indexable with canonical URL and spot names in meta description
+    # Opted-in user maps are indexable with canonical URL and spot names in meta description
     get map_path(user_map.slug)
     assert_response :success
     assert_includes response.body, %(<link rel="canonical" href="http://www.example.com/#{user_map.slug}">)
     assert_includes response.body, "La Taqueria"
     assert_not_includes response.body, "noindex"
+
+    # Maps not in sitemap include noindex, nofollow
+    get map_path(unlisted_map.slug)
+    assert_response :success
+    assert_includes response.body, '<meta name="robots" content="noindex, nofollow">'
 
     # /metrics remains blocked from search engines
     get metrics_path

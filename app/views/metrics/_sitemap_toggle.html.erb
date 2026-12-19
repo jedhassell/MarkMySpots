@@ -1,0 +1,9 @@
+<div id="<%= dom_id(map, :sitemap_toggle) %>" class="inline-flex justify-center">
+  <%= button_to metrics_toggle_sitemap_path(map, sort: sort),
+      method: :patch,
+      aria: { pressed: map.in_sitemap?.to_s, label: "Toggle sitemap for #{map.title}" },
+      class: "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-medium border transition cursor-pointer #{map.in_sitemap? ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-[#F5F1E8] hover:bg-[#EDE7DA] text-[#6B6456] hover:text-[#151A1E] border-[#D5CCB9]'}" do %>
+    <span class="w-1.5 h-1.5 rounded-full <%= map.in_sitemap? ? 'bg-emerald-500' : 'bg-[#9A9282]' %>"></span>
+    <%= map.in_sitemap? ? "On" : "Off" %>
+  <% end %>
+</div>

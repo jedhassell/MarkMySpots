@@ -67,6 +67,24 @@ class MetricsController < ApplicationController
     redirect_to metrics_path, notice: "Signed out of Metrics.", status: :see_other
   end
 
+  def toggle_sitemap
+    return head :forbidden unless metrics_authenticated?
+
+    @map = Map.find_by!(slug: params[:id].to_s.downcase)
+    @map.update!(in_sitemap: !@map.in_sitemap?)
+
+    respond_to do |format|
+      format.turbo_stream do
+        render turbo_stream: turbo_stream.replace(
+          view_context.dom_id(@map, :sitemap_toggle),
+          partial: "metrics/sitemap_toggle",
+          locals: { map: @map, sort: params[:sort] }
+        )
+      end
+      format.html { redirect_to metrics_path(sort: params[:sort].presence), status: :see_other }
+    end
+  end
+
   private
 
   def password_hash
