@@ -8,9 +8,16 @@
     "Explore #{@map.title} on Mark My Spots."
   end
 %>
-<% content_for :og_description, (@map.description.presence || default_desc) %>
+<% map_desc = @map.description.presence || default_desc %>
+<% content_for :og_description, map_desc %>
 <% content_for :og_image, map_preview_url(@map.slug, v: @map.preview_cache_key) %>
-<% unless @map.in_sitemap? %>
+<% if @map.in_sitemap? %>
+  <% if @markers.any? %>
+    <% content_for :head do %>
+      <script type="application/ld+json"><%= json_escape(map_json_ld(@map, @markers, description: map_desc).to_json).html_safe %></script>
+    <% end %>
+  <% end %>
+<% else %>
   <% content_for :robots, "noindex, nofollow" %>
 <% end %>
 

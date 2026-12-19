@@ -333,7 +333,13 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     ex_map.markers.create!(title: "Dolores Park", latitude: 37.7596, longitude: -122.4269)
 
     user_map = Map.create!(title: "Best Tacos in SF", slug: "best-tacos-sf", in_sitemap: true)
-    user_map.markers.create!(title: "La Taqueria", latitude: 37.7509, longitude: -122.4181)
+    user_marker = user_map.markers.create!(
+      title: "La Taqueria",
+      address: "2889 Mission St, San Francisco, CA",
+      latitude: 37.7509,
+      longitude: -122.4181,
+      content: "<div>Order the carne asada super burrito dorado style.</div>"
+    )
 
     unlisted_map = Map.create!(title: "Private Draft Map", slug: "private-draft-map")
     unlisted_map.markers.create!(title: "Hidden Gem", latitude: 37.77, longitude: -122.41)
@@ -367,17 +373,31 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_includes response.body, '<link rel="canonical" href="http://www.example.com/example">'
     assert_not_includes response.body, "noindex"
 
-    # Opted-in user maps are indexable with canonical URL and spot names in meta description
+    # Opted-in user maps are indexable with canonical URL, spot names in meta description, and JSON-LD ItemList
     get map_path(user_map.slug)
     assert_response :success
     assert_includes response.body, %(<link rel="canonical" href="http://www.example.com/#{user_map.slug}">)
     assert_includes response.body, "La Taqueria"
     assert_not_includes response.body, "noindex"
 
-    # Maps not in sitemap include noindex, nofollow
+    ld_match = response.body.match(%r{<script type="application/ld\+json">(.*?)</script>}m)
+    assert ld_match, "Expected JSON-LD script block on indexed map"
+    ld_data = JSON.parse(ld_match[1])
+    assert_equal "ItemList", ld_data["@type"]
+    assert_equal 1, ld_data["numberOfItems"]
+    place = ld_data["itemListElement"].first["item"]
+    assert_equal "La Taqueria", place["name"]
+    assert_equal "2889 Mission St, San Francisco, CA", place["address"]
+    assert_includes place["description"], "carne asada super burrito dorado style"
+    assert_equal map_url(user_map.slug, spot: user_marker.id), place["url"]
+    assert_equal 37.7509, place.dig("geo", "latitude")
+    assert_equal(-122.4181, place.dig("geo", "longitude"))
+
+    # Maps not in sitemap include noindex, nofollow and omit JSON-LD
     get map_path(unlisted_map.slug)
     assert_response :success
     assert_includes response.body, '<meta name="robots" content="noindex, nofollow">'
+    assert_not_includes response.body, "application/ld+json"
 
     # /metrics remains blocked from search engines
     get metrics_path
