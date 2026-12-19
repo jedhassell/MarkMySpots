@@ -3,6 +3,7 @@ require "json"
 
 class GeocodesController < ApplicationController
   USER_AGENT = "MarkMySpots/2.0 (Rails Collaborative Maps)"
+  MAX_PHOTON_BIAS_ZOOM = 13
 
   def search
     query = params[:q].to_s.strip
@@ -54,16 +55,10 @@ class GeocodesController < ApplicationController
   def search_photon_scoped(query, viewport)
     if viewport
       biased = search_photon(query, viewport: viewport, limit: 12)
-      in_view, outside = partition_by_viewport(biased, viewport[:bbox])
-
-      if in_view.any?
+      if biased.any?
+        in_view, outside = partition_by_viewport(biased, viewport[:bbox])
         return deduplicate_results(in_view + outside)
       end
-
-      # Nothing matched inside the current map view (e.g. searching a faraway city/landmark):
-      # run an unbiased global lookup so iconic places aren't drowned out by local bias.
-      global = search_photon(query, viewport: nil, limit: 8)
-      return deduplicate_results(global.any? ? global : biased)
     end
 
     deduplicate_results(search_photon(query, viewport: nil, limit: 8))
@@ -71,12 +66,12 @@ class GeocodesController < ApplicationController
 
   def search_photon(query, viewport:, limit: 8)
     uri = URI("https://photon.komoot.io/api/")
-    query_params = { q: query, limit: limit }
+    query_params = { q: query, limit: limit, lang: "en" }
     if viewport
       query_params[:lat] = viewport[:lat].round(5)
       query_params[:lon] = viewport[:lng].round(5)
-      query_params[:zoom] = viewport[:zoom].clamp(1, 18) if viewport[:zoom]
-      query_params[:location_bias_scale] = 0.25
+      query_params[:zoom] = viewport[:zoom].clamp(1, MAX_PHOTON_BIAS_ZOOM) if viewport[:zoom]
+      query_params[:location_bias_scale] = 0.5
     end
     uri.query = URI.encode_www_form(query_params)
 
@@ -137,7 +132,18 @@ class GeocodesController < ApplicationController
     end
 
     in_view, outside = items.partition { |i| i[:in_view] }
+    if viewport
+      outside = outside.sort_by { |i| haversine_km(viewport[:lat], viewport[:lng], i[:latitude], i[:longitude]) }
+    end
     deduplicate_results(in_view + outside)
+  end
+
+  def haversine_km(lat1, lng1, lat2, lng2)
+    rad = Math::PI / 180.0
+    dlat = (lat2 - lat1) * rad
+    dlng = (lng2 - lng1) * rad
+    a = Math.sin(dlat / 2)**2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dlng / 2)**2
+    6371.0 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
   end
 
   def partition_by_viewport(results, bbox)

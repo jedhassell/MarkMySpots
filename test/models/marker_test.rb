@@ -52,6 +52,41 @@ class MarkerTest < ActiveSupport::TestCase
     assert marker.errors[:longitude].any?
   end
 
+  test "builds google_maps_url from title and address with coordinate fallback" do
+    named_place = @map.markers.new(
+      title: "Parliament Brewing Company",
+      address: "5865 Labath Ave, Rohnert Park, CA",
+      latitude: 38.353401,
+      longitude: -122.721984
+    )
+    assert_equal(
+      "https://www.google.com/maps/search/?api=1&query=Parliament+Brewing+Company%2C+5865+Labath+Ave%2C+Rohnert+Park%2C+CA",
+      named_place.google_maps_url
+    )
+
+    street_named = @map.markers.new(
+      title: "5865 Labath Ave",
+      address: "5865 labath ave, Rohnert Park, CA",
+      latitude: 38.353401,
+      longitude: -122.721984
+    )
+    assert_equal(
+      "https://www.google.com/maps/search/?api=1&query=5865+labath+ave%2C+Rohnert+Park%2C+CA",
+      street_named.google_maps_url
+    )
+
+    bare_pin = @map.markers.new(
+      title: "Scenic Bench",
+      address: "",
+      latitude: 38.353401,
+      longitude: -122.721984
+    )
+    assert_equal(
+      "https://www.google.com/maps/search/?api=1&query=38.353401%2C-122.721984",
+      bare_pin.google_maps_url
+    )
+  end
+
   private
 
   def minimal_png

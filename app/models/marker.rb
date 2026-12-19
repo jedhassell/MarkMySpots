@@ -52,7 +52,18 @@ class Marker < ApplicationRecord
   end
 
   def google_maps_url
-    "https://www.google.com/maps/search/?api=1&query=#{latitude},#{longitude}"
+    query =
+      if address.present?
+        if title.present? && !address.downcase.start_with?(title.downcase)
+          "#{title}, #{address}"
+        else
+          address
+        end
+      else
+        "#{latitude},#{longitude}"
+      end
+
+    "https://www.google.com/maps/search/?#{URI.encode_www_form(api: 1, query: query)}"
   end
 
   def to_map_json(routes = Rails.application.routes.url_helpers)
