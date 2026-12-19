@@ -349,6 +349,25 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_includes response.body, '<meta name="robots" content="noindex, nofollow">'
   end
 
+  test "open maps cannot have a map key added after creation" do
+    map = Map.create!(title: "Open Trail Guide", slug: "open-trail-guide")
+    assert map.open_for_editing?
+
+    get map_path(map.slug)
+    assert_response :success
+    assert_not_includes response.body, "Add a map key"
+
+    patch map_path(map.slug), params: {
+      map: { title: "Open Trail Guide Updated", edit_secret: "hijack-key" }
+    }
+    assert_redirected_to map_path(map.slug)
+
+    map.reload
+    assert_equal "Open Trail Guide Updated", map.title
+    assert map.open_for_editing?
+    assert_not map.secret_protected?
+  end
+
   private
 
   def minimal_png

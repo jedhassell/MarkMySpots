@@ -343,19 +343,19 @@
             <%= f.select :basemap, Map::BASEMAPS.map { |k, v| [v[:label], k] }, {}, class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3 py-2 text-sm text-[#151A1E] focus:border-[#151A1E] outline-none" %>
           </div>
 
-          <div class="pt-3 border-t border-[#E3DCCD] space-y-2.5">
-            <div>
-              <%= f.label :edit_secret, (@map.secret_protected? ? "Change map key (blank keeps current)" : "Add a map key"), class: "block text-xs font-semibold text-[#2B2721] mb-1" %>
-              <%= f.text_field :edit_secret, value: "", autocomplete: "off", placeholder: "New map key...", class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3 py-2 text-xs font-mono text-[#151A1E] focus:border-[#151A1E] outline-none" %>
-            </div>
+          <% if @map.secret_protected? %>
+            <div class="pt-3 border-t border-[#E3DCCD] space-y-2.5">
+              <div>
+                <%= f.label :edit_secret, "Change map key (blank keeps current)", class: "block text-xs font-semibold text-[#2B2721] mb-1" %>
+                <%= f.text_field :edit_secret, value: "", autocomplete: "off", placeholder: "New map key...", class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3 py-2 text-xs font-mono text-[#151A1E] focus:border-[#151A1E] outline-none" %>
+              </div>
 
-            <% if @map.secret_protected? %>
               <label class="flex items-center gap-2 text-xs text-[#544E43] cursor-pointer">
                 <%= f.check_box :remove_edit_secret, class: "rounded border-[#CFC6B4] text-[#C2412D] focus:ring-[#C2412D]" %>
                 <span>Remove map key (anyone with the link can edit)</span>
               </label>
-            <% end %>
-          </div>
+            </div>
+          <% end %>
 
           <div class="flex items-center justify-end gap-2 pt-1">
             <button type="button" data-action="modal#closeAll" class="px-3.5 py-2 rounded-md text-xs font-medium text-[#544E43] hover:bg-[#EDE7DA] cursor-pointer">Cancel</button>

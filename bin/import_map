@@ -1,0 +1,75 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "optparse"
+require_relative "../config/environment"
+
+options = {
+  include_groups: [],
+  download_remote_photos: true,
+  dry_run: false
+}
+
+parser = OptionParser.new do |opts|
+  opts.banner = "Usage: bin/import_map <path-to-zip-dir-or-batch.json> [options]"
+
+  opts.on("--slug SLUG", "Target map URL slug (overrides JSON map.slug / map_slug)") do |v|
+    options[:slug] = v
+  end
+  opts.on("--title TITLE", "Map title when creating a new map") do |v|
+    options[:title] = v
+  end
+  opts.on("--description DESC", "Map description when creating a new map") do |v|
+    options[:description] = v
+  end
+  opts.on("--basemap STYLE", "Map style (#{Map::BASEMAPS.keys.join(', ')})") do |v|
+    options[:basemap] = v
+  end
+  opts.on("--edit-secret KEY", "Optional Map Key when creating a new map") do |v|
+    options[:edit_secret] = v
+  end
+  opts.on("--include-groups LIST", "Comma-separated optional JSON groups (e.g. roadtrip_spots,review_only_spots)") do |v|
+    options[:include_groups] = v.split(",").map(&:strip).reject(&:empty?)
+  end
+  opts.on("--no-remote-photos", "Skip downloading remote image_url when local bundled photos are absent") do
+    options[:download_remote_photos] = false
+  end
+  opts.on("--dry-run", "Validate and count records without modifying the database") do
+    options[:dry_run] = true
+  end
+  opts.on("-h", "--help", "Show usage") do
+    puts opts
+    exit 0
+  end
+end
+
+begin
+  parser.parse!
+  source_path = ARGV.shift
+  if source_path.nil? || source_path.empty?
+    warn parser.banner
+    exit 2
+  end
+
+  result = MapBatchImporter.import!(source_path, **options)
+
+  puts "=== Mark My Spots Import Summary ==="
+  puts "Mode:             #{result.dry_run ? 'DRY RUN (no changes saved)' : 'LIVE'}"
+  puts "Map:              #{result.map_title} (/#{result.map_slug}) [#{result.created_map ? 'created' : 'existing'}]"
+  puts "Created spots:    #{result.created_spots}"
+  puts "Skipped spots:    #{result.skipped_spots}"
+  puts "Attached photos:  #{result.attached_photos}"
+  puts "Failed photos:    #{result.failed_photos}"
+  puts "Updated existing: #{result.updated_existing}"
+  puts "Skipped existing: #{result.skipped_existing}"
+  puts "Total markers:    #{result.total_markers}"
+  puts "Preview key:      #{result.preview_cache_key}" if result.preview_cache_key
+  if result.warnings.any?
+    puts "Warnings (#{result.warnings.size}):"
+    result.warnings.first(25).each { |w| puts "  - #{w}" }
+    puts "  ... (#{result.warnings.size - 25} more)" if result.warnings.size > 25
+  end
+rescue StandardError => e
+  warn "Import failed: #{e.class}: #{e.message}"
+  exit 1
+end

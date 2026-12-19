@@ -107,6 +107,8 @@ class MapsController < ApplicationController
   end
 
   def update_map_params
-    params.require(:map).permit(:title, :description, :basemap, :edit_secret, :remove_edit_secret)
+    permitted = %i[title description basemap]
+    permitted += %i[edit_secret remove_edit_secret] if @map.secret_protected?
+    params.require(:map).permit(*permitted)
   end
 end

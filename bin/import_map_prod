@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ $# -lt 1 ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
+  echo "Usage: bin/import_map_prod <local-zip-dir-or-json> [--slug ...] [--title ...] [bin/import_map options]"
+  exit 0
+fi
+
+LOCAL_SOURCE="$1"
+shift
+
+PI_HOST="${KAMAL_HOST:-pi@192.168.1.200}"
+STAMP="mms_import_$(date +%s)_$$"
+LOCAL_TAR=""
+REMOTE_FILE="/tmp/${STAMP}"
+
+cleanup() {
+  [ -n "$LOCAL_TAR" ] && rm -f "$LOCAL_TAR" || true
+  ssh "$PI_HOST" "C=\$(docker ps -q --filter label=service=maps --filter label=role=web --filter status=running | head -1); [ -n \"\$C\" ] && docker exec \"\$C\" rm -rf \"/tmp/${STAMP}\" \"/tmp/${STAMP}.extracted\" || true; rm -f \"/tmp/${STAMP}\"" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+if [ -d "$LOCAL_SOURCE" ]; then
+  LOCAL_TAR="/tmp/${STAMP}.tar.gz"
+  tar -C "$LOCAL_SOURCE" -czf "$LOCAL_TAR" .
+  UPLOAD_PATH="$LOCAL_TAR"
+  CONTAINER_SOURCE="/tmp/${STAMP}.extracted"
+  EXTRACT_CMD="mkdir -p /tmp/${STAMP}.extracted && tar -xzf /tmp/${STAMP} -C /tmp/${STAMP}.extracted"
+elif [ -f "$LOCAL_SOURCE" ]; then
+  EXT="${LOCAL_SOURCE##*.}"
+  REMOTE_FILE="/tmp/${STAMP}.${EXT}"
+  UPLOAD_PATH="$LOCAL_SOURCE"
+  CONTAINER_SOURCE="$REMOTE_FILE"
+  EXTRACT_CMD="true"
+else
+  echo "Source not found: $LOCAL_SOURCE" >&2
+  exit 1
+fi
+
+scp -q "$UPLOAD_PATH" "${PI_HOST}:${REMOTE_FILE}"
+
+# Safely shell-quote forwarded arguments
+QUOTED_ARGS=""
+for arg in "$@"; do
+  QUOTED_ARGS+=" $(printf '%q' "$arg")"
+done
+
+ssh "$PI_HOST" "
+  set -euo pipefail
+  C=\$(docker ps -q --filter label=service=maps --filter label=role=web --filter status=running | head -1)
+  if [ -z \"\$C\" ]; then
+    echo 'No running maps web container found on $PI_HOST' >&2
+    exit 1
+  fi
+  docker cp '${REMOTE_FILE}' \"\${C}:${REMOTE_FILE}\"
+  docker exec \"\$C\" bash -lc '${EXTRACT_CMD} && bundle exec bin/import_map \"${CONTAINER_SOURCE}\"${QUOTED_ARGS}'
+"
