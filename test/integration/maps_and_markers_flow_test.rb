@@ -301,7 +301,18 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     # Sort toggle: most recent puts newer map before higher-view older map
     get metrics_path(sort: "recent")
     assert_response :success
+    assert_includes response.body, "7d views"
     assert response.body.index(newer_map.title) < response.body.index(map.title), "Expected newer map first when sort=recent"
+
+    # Sort toggle: 7d views sorts by MapView count in the last 7 days
+    map.update_column(:views_count, 10)
+    3.times { newer_map.map_views.create!(created_at: 1.day.ago) }
+    get metrics_path(sort: "views_7d")
+    assert_response :success
+    assert response.body.index(newer_map.title) < response.body.index(map.title), "Expected higher 7d-view map first when sort=views_7d"
+    get metrics_path(sort: "views")
+    assert_response :success
+    assert response.body.index(map.title) < response.body.index(newer_map.title), "Expected higher all-time-view map first when sort=views"
 
     # Toggle sitemap on/off via Turbo Stream
     assert_not map.reload.in_sitemap?

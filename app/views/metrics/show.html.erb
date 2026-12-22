@@ -71,6 +71,9 @@
           <%= link_to "Most viewed",
               metrics_path(sort: "views"),
               class: "px-2.5 py-1 rounded transition #{@sort == 'views' ? 'bg-[#151A1E] text-[#FCFBF7]' : 'text-[#544E43] hover:text-[#151A1E]'}" %>
+          <%= link_to "7d views",
+              metrics_path(sort: "views_7d"),
+              class: "px-2.5 py-1 rounded transition #{@sort == 'views_7d' ? 'bg-[#151A1E] text-[#FCFBF7]' : 'text-[#544E43] hover:text-[#151A1E]'}" %>
           <%= link_to "Most recent",
               metrics_path(sort: "recent"),
               class: "px-2.5 py-1 rounded transition #{@sort == 'recent' ? 'bg-[#151A1E] text-[#FCFBF7]' : 'text-[#544E43] hover:text-[#151A1E]'}" %>

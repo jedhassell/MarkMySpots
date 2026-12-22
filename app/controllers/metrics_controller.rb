@@ -34,7 +34,7 @@ class MetricsController < ApplicationController
     marker_counts = Marker.group(:map_id).count
     views_7d_by_map = MapView.where(created_at: 7.days.ago..now).group(:map_id).count
 
-    @sort = params[:sort] == "recent" ? "recent" : "views"
+    @sort = %w[views views_7d recent].include?(params[:sort]) ? params[:sort] : "views"
     maps_scope = if @sort == "recent"
       Map.order(created_at: :desc, id: :desc)
     else
@@ -47,6 +47,10 @@ class MetricsController < ApplicationController
         markers_count: marker_counts[map.id] || 0,
         views_7d: views_7d_by_map[map.id] || 0
       }
+    end
+
+    if @sort == "views_7d"
+      @maps.sort_by! { |entry| [ -entry[:views_7d], -entry[:map].views_count, -entry[:map].created_at.to_i ] }
     end
 
     @recent_maps = Map.order(created_at: :desc).limit(12)
