@@ -31,6 +31,8 @@ Rails.application.routes.draw do
   end
 
   get "/:slug/preview.jpg", to: "maps#preview", as: :map_preview, constraints: slug_constraint
+  get "/:slug/add-key", to: "maps#new_key", as: :add_map_key, constraints: slug_constraint
+  post "/:slug/add-key", to: "maps#create_key", constraints: slug_constraint
   post "/:slug/unlock", to: "maps#unlock", as: :unlock_map, constraints: slug_constraint
   delete "/:slug/unlock", to: "maps#lock", as: :lock_map, constraints: slug_constraint
   patch "/:slug", to: "maps#update", constraints: slug_constraint

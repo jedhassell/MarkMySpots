@@ -1,0 +1,50 @@
+<% content_for :title, "Add Map Edit Key | #{@map.title} | Mark My Spots" %>
+<% content_for :robots, "noindex, nofollow" %>
+
+<div class="mms-grid-bg min-h-screen flex flex-col">
+  <header class="max-w-5xl w-full mx-auto px-4 sm:px-8 py-4 border-b border-[#D5CCB9] flex items-center justify-between">
+    <a href="<%= root_path %>" class="flex items-center gap-2.5 group">
+      <div class="w-8 h-8 rounded-md bg-[#151A1E] text-[#FCFBF7] flex items-center justify-center group-hover:bg-[#C2412D] transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 2C7.58 2 4 5.58 4 10c0 5.25 8 12 8 12s8-6.75 8-12c0-4.42-3.58-8-8-8z"/>
+          <circle cx="12" cy="10" r="2.75" fill="currentColor"/>
+        </svg>
+      </div>
+      <span class="font-editorial mms-brand-text text-[#151A1E]">Mark My Spots</span>
+    </a>
+
+    <span class="font-mono-label text-[11px] uppercase tracking-wider text-[#6B6456]">Map Setup</span>
+  </header>
+
+  <main class="flex-1 flex items-center justify-center px-4 py-12">
+    <div class="w-full max-w-sm bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-6 sm:p-7 shadow-[6px_6px_0_#E4DCCB] space-y-5">
+      <div>
+        <h1 class="font-editorial mms-card-h2 text-[#151A1E]">Add a Map Edit Key</h1>
+        <p class="text-xs text-[#645D50] mt-1 leading-relaxed">
+          Protect <strong class="text-[#151A1E]"><%= @map.title %></strong> so only people with this key can add or edit spots. This link works once and expires as soon as your key is saved.
+        </p>
+      </div>
+
+      <%= form_with url: add_map_key_path(@map.slug), method: :post, class: "space-y-4" do |f| %>
+        <%= hidden_field_tag :token, @token %>
+
+        <div>
+          <%= f.label :edit_secret, "New Map Edit Key", class: "block text-xs font-semibold text-[#2B2721] mb-1.5" %>
+          <%= f.text_field :edit_secret,
+              required: true,
+              autofocus: true,
+              autocomplete: "off",
+              placeholder: "Choose a key...",
+              class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 py-2.5 text-base sm:text-sm font-mono text-[#151A1E] placeholder:font-sans placeholder:text-sm focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
+        </div>
+
+        <div class="space-y-2">
+          <%= f.submit "Set Map Edit Key",
+              class: "w-full rounded-md bg-[#C2412D] hover:bg-[#A53422] text-white font-semibold py-2.5 px-4 text-sm transition cursor-pointer" %>
+          <%= link_to "Cancel", map_path(@map.slug),
+              class: "block w-full text-center rounded-md py-2 text-xs font-medium text-[#544E43] hover:bg-[#EDE7DA] transition" %>
+        </div>
+      <% end %>
+    </div>
+  </main>
+</div>

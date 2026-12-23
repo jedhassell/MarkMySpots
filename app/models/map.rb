@@ -18,7 +18,11 @@ class Map < ApplicationRecord
   has_many :map_views, dependent: :destroy
 
   attr_reader :edit_secret
-  attr_accessor :remove_edit_secret
+  attr_accessor :remove_edit_secret, :creator_email
+
+  generates_token_for :add_edit_key do
+    edit_secret_digest
+  end
 
   before_validation :normalize_slug
   before_validation :clear_edit_secret_if_requested
@@ -32,6 +36,7 @@ class Map < ApplicationRecord
     exclusion: { in: RESERVED_SLUGS, message: "is reserved" },
     length: { in: 2..80 }
   validates :basemap, inclusion: { in: BASEMAPS.keys }
+  validates :creator_email, format: { with: URI::MailTo::EMAIL_REGEXP, message: "doesn't look like a valid email address" }, allow_blank: true
 
   def edit_secret=(raw_secret)
     cleaned = raw_secret.to_s.strip

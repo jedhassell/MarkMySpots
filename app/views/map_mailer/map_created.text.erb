@@ -1,0 +1,17 @@
+Your map "<%= @map.title %>" is live on Mark My Spots!
+
+Open your map:
+<%= @map_url %>
+
+<% if @add_key_url.present? -%>
+Open map (anyone can edit):
+Want to lock editing later? Use this private one-time link to add a Map Edit Key. Keep it to yourself -- it stops working as soon as a key is set:
+<%= @add_key_url %>
+<% else -%>
+Edit access protected:
+Anyone with the map link can view it. Editing is protected by the Map Edit Key you chose at creation (we don't send keys by email).
+<% end -%>
+
+--
+Mark My Spots - No account required.
+Your email is only used for map configuration updates.

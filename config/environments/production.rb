@@ -56,6 +56,26 @@ Rails.application.configure do
   # the I18n.default_locale when a translation cannot be found).
   config.i18n.fallbacks = true
 
+  # Action Mailer / Mailgun SMTP configuration.
+  config.action_mailer.default_url_options = { host: ENV.fetch("APP_HOST", "markmyspots.dpdns.org"), protocol: "https" }
+  config.action_mailer.perform_caching = false
+  config.action_mailer.raise_delivery_errors = false
+
+  smtp_username = ENV["SMTP_USERNAME"].presence || Rails.application.credentials.dig(:mailgun, :smtp_username)
+  smtp_password = ENV["SMTP_PASSWORD"].presence || Rails.application.credentials.dig(:mailgun, :smtp_password)
+  if smtp_username.present? && smtp_password.present?
+    config.action_mailer.delivery_method = :smtp
+    config.action_mailer.smtp_settings = {
+      address: ENV.fetch("SMTP_ADDRESS", "smtp.mailgun.org"),
+      port: ENV.fetch("SMTP_PORT", "587").to_i,
+      domain: ENV.fetch("SMTP_DOMAIN", "sandbox0cbd6eca1add40c9abe424af1d9e275f.mailgun.org"),
+      user_name: smtp_username,
+      password: smtp_password,
+      authentication: :plain,
+      enable_starttls_auto: ENV.fetch("SMTP_STARTTLS", "true") == "true"
+    }
+  end
+
   # Do not dump schema after migrations.
   config.active_record.dump_schema_after_migration = false
 

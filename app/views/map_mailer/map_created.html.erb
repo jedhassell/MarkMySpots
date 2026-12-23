@@ -1,0 +1,85 @@
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#F5F1E8;padding:32px 16px;">
+  <tr>
+    <td align="center">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:520px;background-color:#FCFBF7;border:1px solid #CFC6B4;border-radius:10px;box-shadow:5px 5px 0 #E4DCCB;">
+        <tr>
+          <td style="padding:28px 30px 24px 30px;">
+            <!-- Brand Header -->
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:18px;">
+              <tr>
+                <td style="width:28px;height:28px;background-color:#151A1E;border-radius:6px;text-align:center;vertical-align:middle;">
+                  <span style="color:#FCFBF7;font-size:14px;line-height:28px;">&#9679;</span>
+                </td>
+                <td style="padding-left:10px;font-family:Georgia,'Times New Roman',serif;font-weight:600;font-size:16px;color:#151A1E;">
+                  Mark My Spots
+                </td>
+              </tr>
+            </table>
+
+            <!-- Heading & Intro -->
+            <h1 style="margin:0 0 8px 0;font-family:Georgia,'Times New Roman',serif;font-weight:600;font-size:24px;line-height:1.25;color:#151A1E;">
+              Your map is ready
+            </h1>
+            <p style="margin:0 0 20px 0;font-size:14px;line-height:1.55;color:#544E43;">
+              <strong style="color:#151A1E;"><%= @map.title %></strong> is live and ready to share. Bookmark this email so you always have the link handy.
+            </p>
+
+            <!-- Primary CTA -->
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="border-radius:6px;background-color:#C2412D;">
+                  <a href="<%= @map_url %>"
+                     style="display:inline-block;padding:11px 22px;font-size:14px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:6px;">
+                    Open Your Map
+                  </a>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:10px 0 0 0;font-size:12px;line-height:1.45;color:#6B6456;word-break:break-all;">
+              <a href="<%= @map_url %>" style="color:#6B6456;text-decoration:underline;"><%= @map_url %></a>
+            </p>
+
+            <!-- Map Access Callout (NEVER includes the Map Edit Key) -->
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:22px;background-color:#F5F1E8;border:1px solid #DCD4C3;border-radius:8px;">
+              <tr>
+                <td style="padding:14px 16px;">
+                  <% if @add_key_url.present? %>
+                    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#6B6456;margin-bottom:5px;">
+                      Open Map &middot; Anyone Can Edit
+                    </div>
+                    <p style="margin:0 0 12px 0;font-size:13px;line-height:1.5;color:#4A453B;">
+                      Want to lock editing later? Use this private one-time link to add a Map Edit Key. Keep it to yourself &mdash; it stops working as soon as a key is set.
+                    </p>
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td style="border-radius:6px;background-color:#FCFBF7;border:1px solid #CFC6B4;">
+                          <a href="<%= @add_key_url %>"
+                             style="display:inline-block;padding:8px 14px;font-size:12px;font-weight:600;color:#151A1E;text-decoration:none;border-radius:6px;">
+                            Add a Map Edit Key
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                  <% else %>
+                    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#6B6456;margin-bottom:5px;">
+                      Edit Access Protected
+                    </div>
+                    <p style="margin:0;font-size:13px;line-height:1.5;color:#4A453B;">
+                      Anyone with the map link can view it. Editing is protected by the Map Edit Key you chose at creation (we don't send keys by email).
+                    </p>
+                  <% end %>
+                </td>
+              </tr>
+            </table>
+
+            <!-- Footer -->
+            <p style="margin:20px 0 0 0;padding-top:14px;border-top:1px solid #E6DFD2;font-size:11px;line-height:1.5;color:#7D7565;">
+              Sent by Mark My Spots &bull; No account required.<br>
+              Your email is only used for map configuration updates.
+            </p>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>

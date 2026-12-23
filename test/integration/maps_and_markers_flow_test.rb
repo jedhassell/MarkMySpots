@@ -3,6 +3,8 @@ require "bcrypt"
 require "zlib"
 
 class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
+  include ActionMailer::TestHelper
+  include ActiveJob::TestHelper
   test "full zero-login map creation, secret lock/unlock, magic link, rich text & photo marker workflow" do
     # 1. Landing page renders cleanly
     get root_path
@@ -433,6 +435,79 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_equal "Open Trail Guide Updated", map.title
     assert map.open_for_editing?
     assert_not map.secret_protected?
+  end
+
+  test "map creation emails link and supports single-use signed add-key link for open maps" do
+    # Blank email sends no mail
+    assert_no_enqueued_jobs(only: ActionMailer::MailDeliveryJob) do
+      post maps_path, params: { map: { title: "No Email Map", slug: "no-email-map", edit_secret: "", creator_email: "" } }
+    end
+    assert_redirected_to map_path("no-email-map")
+
+    # Invalid email fails validation
+    post maps_path, params: { map: { title: "Bad Email Map", slug: "bad-email-map", creator_email: "not-an-email" } }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "valid email"
+
+    # Open map with email delivers Warm Atlas email containing single-use add-key link
+    assert_emails 1 do
+      perform_enqueued_jobs do
+        post maps_path, params: {
+          map: { title: "Email Open Map", slug: "email-open-map", edit_secret: "", creator_email: "creator@example.com" }
+        }
+      end
+    end
+    assert_redirected_to map_path("email-open-map")
+    open_map = Map.find_by!(slug: "email-open-map")
+    mail = ActionMailer::Base.deliveries.last
+    assert_equal [ "creator@example.com" ], mail.to
+    token_match = mail.text_part.body.to_s.match(%r{/email-open-map/add-key\?token=([^\s]+)})
+    assert token_match, "Expected signed add-key token URL in email"
+    token = CGI.unescape(token_match[1])
+
+    # Forged token is rejected
+    get add_map_key_path(open_map.slug, token: "forged-token")
+    assert_redirected_to map_path(open_map.slug)
+    post add_map_key_path(open_map.slug), params: { token: "forged-token", edit_secret: "hijack" }
+    assert_redirected_to map_path(open_map.slug)
+    assert open_map.reload.open_for_editing?
+
+    # Valid token renders add-key page with noindex
+    get add_map_key_path(open_map.slug, token: token)
+    assert_response :success
+    assert_includes response.body, '<meta name="robots" content="noindex, nofollow">'
+    assert_includes response.body, "Add a Map Edit Key"
+
+    # Submitting valid token sets the key and unlocks the session
+    post add_map_key_path(open_map.slug), params: { token: token, edit_secret: "my-new-key-2026" }
+    assert_redirected_to map_path(open_map.slug)
+    assert open_map.reload.secret_protected?
+    assert open_map.authenticate_edit_secret("my-new-key-2026")
+    follow_redirect!
+    assert_includes response.body, "Add Spot"
+
+    # Token is immediately invalidated once a key is set
+    get add_map_key_path(open_map.slug, token: token)
+    assert_redirected_to map_path(open_map.slug)
+    post add_map_key_path(open_map.slug), params: { token: token, edit_secret: "overwrite-attempt" }
+    assert_redirected_to map_path(open_map.slug)
+    assert open_map.reload.authenticate_edit_secret("my-new-key-2026")
+    assert_not open_map.authenticate_edit_secret("overwrite-attempt")
+
+    # Protected map with email omits the edit key and add-key link
+    assert_emails 1 do
+      perform_enqueued_jobs do
+        post maps_path, params: {
+          map: { title: "Email Locked Map", slug: "email-locked-map", edit_secret: "keep-me-private", creator_email: "owner@example.com" }
+        }
+      end
+    end
+    locked_mail = ActionMailer::Base.deliveries.last
+    assert_includes locked_mail.text_part.body.to_s, "http://www.example.com/email-locked-map"
+    assert_not_includes locked_mail.text_part.body.to_s, "keep-me-private"
+    assert_not_includes locked_mail.text_part.body.to_s, "/add-key"
+    assert_not_includes locked_mail.html_part.body.to_s, "keep-me-private"
+    assert_not_includes locked_mail.html_part.body.to_s, "/add-key"
   end
 
   test "marker detail omits placeholder and collapses spacing when notes are blank" do

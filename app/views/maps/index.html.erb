@@ -92,8 +92,19 @@
                   placeholder: "Optional, only people with key can edit",
                   class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 py-2 text-base sm:text-sm font-mono text-[#151A1E] placeholder:font-sans placeholder:text-sm placeholder:text-[#9A9282] focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
               <p class="text-xs text-[#645D50] leading-relaxed">
-                Leave blank to allow anyone to edit. Key cannot be added later.
+                Leave blank to allow anyone to edit. Add your email below if you want a private link to add a key later.
               </p>
+            </div>
+
+            <div>
+              <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 mb-1.5">
+                <%= f.label :creator_email, "Email (optional)", class: "text-[0.78rem] font-semibold tracking-[0.02em] text-[#2B2721]" %>
+                <span class="text-[11px] text-[#645D50]">Only used for future map configuration stuff</span>
+              </div>
+              <%= f.email_field :creator_email,
+                  autocomplete: "email",
+                  placeholder: "you@example.com",
+                  class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 sm:px-4 py-2 text-base sm:text-sm text-[#151A1E] placeholder:text-[#9A9282] focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
             </div>
 
             <div class="pt-0.5 sm:pt-1">
