@@ -1,6 +1,6 @@
 class MapsController < ApplicationController
-  before_action :set_map, only: %i[show preview update unlock lock new_key create_key]
-  rate_limit to: 20, within: 1.minute, only: %i[unlock create_key], with: -> {
+  before_action :set_map, only: %i[show preview update unlock lock manage_key update_key]
+  rate_limit to: 20, within: 1.minute, only: %i[unlock update_key], with: -> {
     redirect_to map_path(params[:slug]), alert: "Too many unlock attempts. Please wait a minute and try again.", status: :see_other
   }
 
@@ -24,13 +24,13 @@ class MapsController < ApplicationController
       if @map.secret_protected?
         unlock_map_session!(@map)
         flash[:notice] = if creator_email.present?
-          "Map created! We emailed your map link. Use Share anytime to copy links."
+          "Map created! We emailed your map link and a private Manage Map Key link."
         else
           "Map created! You're unlocked to edit. Use Share anytime to copy links."
         end
       else
         flash[:notice] = if creator_email.present?
-          "Map created! We emailed your map link and a private link to add a key later."
+          "Map created! We emailed your map link and a private Manage Map Key link."
         else
           "Map created! Anyone with the link can view and add spots."
         end
@@ -98,26 +98,26 @@ class MapsController < ApplicationController
     redirect_to map_path(@map.slug), notice: "Switched to read-only preview mode.", status: :see_other
   end
 
-  def new_key
+  def manage_key
     no_store
-    return redirect_to_invalid_key_link unless valid_add_key_token?
+    return redirect_to_invalid_key_link unless valid_manage_key_token?
 
     @token = params[:token].to_s
   end
 
-  def create_key
-    return redirect_to_invalid_key_link unless valid_add_key_token?
+  def update_key
+    return redirect_to_invalid_key_link unless valid_manage_key_token?
 
     secret = params[:edit_secret].to_s.strip
-    if secret.blank?
-      @token = params[:token].to_s
-      flash.now[:alert] = "Please enter a Map Edit Key."
-      return render :new_key, status: :unprocessable_entity
+    if secret.present?
+      @map.update!(edit_secret: secret)
+      unlock_map_session!(@map)
+      redirect_to map_path(@map.slug), notice: "Map Edit Key saved! Only people with the key can edit this map now.", status: :see_other
+    else
+      @map.update!(remove_edit_secret: true)
+      lock_map_session!(@map)
+      redirect_to map_path(@map.slug), notice: "Map Edit Key cleared! Anyone with the link can edit this map now.", status: :see_other
     end
-
-    @map.update!(edit_secret: secret)
-    unlock_map_session!(@map)
-    redirect_to map_path(@map.slug), notice: "Map Edit Key added! Only people with the key can edit this map now.", status: :see_other
   end
 
   def legacy_redirect
@@ -141,18 +141,16 @@ class MapsController < ApplicationController
     params.require(:map).permit(:title, :slug, :description, :edit_secret, :basemap, :creator_email)
   end
 
-  def valid_add_key_token?
-    return false unless @map.open_for_editing?
-
+  def valid_manage_key_token?
     token = params[:token].to_s
     return false if token.blank?
 
-    found = Map.find_by_token_for(:add_edit_key, token)
+    found = Map.find_by_token_for(:manage_edit_key, token)
     found&.id == @map.id
   end
 
   def redirect_to_invalid_key_link
-    redirect_to map_path(@map.slug), alert: "This link is invalid or a Map Edit Key has already been set."
+    redirect_to map_path(@map.slug), alert: "This Manage Map Key link is invalid."
   end
 
   def update_map_params

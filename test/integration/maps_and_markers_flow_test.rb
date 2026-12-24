@@ -437,7 +437,14 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_not map.secret_protected?
   end
 
-  test "map creation emails link and supports single-use signed add-key link for open maps" do
+  test "map creation emails link and supports signed Manage Map Key link" do
+    # Homepage renders Email inside key section with Optional in placeholder, not label
+    get root_path
+    assert_response :success
+    assert_select 'label[for="map_creator_email"]', text: "Email"
+    assert_select 'input#map_creator_email[placeholder*="Optional"]'
+    assert_includes response.body, "Used for map edit key configuration."
+
     # Blank email sends no mail
     assert_no_enqueued_jobs(only: ActionMailer::MailDeliveryJob) do
       post maps_path, params: { map: { title: "No Email Map", slug: "no-email-map", edit_secret: "", creator_email: "" } }
@@ -449,7 +456,7 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_includes response.body, "valid email"
 
-    # Open map with email delivers Warm Atlas email containing single-use add-key link
+    # Open map with email delivers Warm Atlas email containing Manage Map Key link
     assert_emails 1 do
       perform_enqueued_jobs do
         post maps_path, params: {
@@ -461,40 +468,44 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     open_map = Map.find_by!(slug: "email-open-map")
     mail = ActionMailer::Base.deliveries.last
     assert_equal [ "creator@example.com" ], mail.to
-    token_match = mail.text_part.body.to_s.match(%r{/email-open-map/add-key\?token=([^\s]+)})
-    assert token_match, "Expected signed add-key token URL in email"
+    token_match = mail.text_part.body.to_s.match(%r{/email-open-map/manage-key\?token=([^\s]+)})
+    assert token_match, "Expected signed manage-key token URL in email"
     token = CGI.unescape(token_match[1])
 
     # Forged token is rejected
-    get add_map_key_path(open_map.slug, token: "forged-token")
+    get manage_map_key_path(open_map.slug, token: "forged-token")
     assert_redirected_to map_path(open_map.slug)
-    post add_map_key_path(open_map.slug), params: { token: "forged-token", edit_secret: "hijack" }
+    post manage_map_key_path(open_map.slug), params: { token: "forged-token", edit_secret: "hijack" }
     assert_redirected_to map_path(open_map.slug)
     assert open_map.reload.open_for_editing?
 
-    # Valid token renders add-key page with noindex
-    get add_map_key_path(open_map.slug, token: token)
+    # Valid token renders Manage Map Key page with noindex and homepage wording
+    get manage_map_key_path(open_map.slug, token: token)
     assert_response :success
     assert_includes response.body, '<meta name="robots" content="noindex, nofollow">'
-    assert_includes response.body, "Add a Map Edit Key"
+    assert_includes response.body, "Manage Map Key"
+    assert_includes response.body, "Leave blank to allow anyone to edit."
 
-    # Submitting valid token sets the key and unlocks the session
-    post add_map_key_path(open_map.slug), params: { token: token, edit_secret: "my-new-key-2026" }
+    # Submitting valid token with a key sets it and unlocks the session
+    post manage_map_key_path(open_map.slug), params: { token: token, edit_secret: "my-new-key-2026" }
     assert_redirected_to map_path(open_map.slug)
     assert open_map.reload.secret_protected?
     assert open_map.authenticate_edit_secret("my-new-key-2026")
     follow_redirect!
     assert_includes response.body, "Add Spot"
 
-    # Token is immediately invalidated once a key is set
-    get add_map_key_path(open_map.slug, token: token)
+    # Same link can rotate the key
+    post manage_map_key_path(open_map.slug), params: { token: token, edit_secret: "rotated-key-2027" }
     assert_redirected_to map_path(open_map.slug)
-    post add_map_key_path(open_map.slug), params: { token: token, edit_secret: "overwrite-attempt" }
-    assert_redirected_to map_path(open_map.slug)
-    assert open_map.reload.authenticate_edit_secret("my-new-key-2026")
-    assert_not open_map.authenticate_edit_secret("overwrite-attempt")
+    assert open_map.reload.authenticate_edit_secret("rotated-key-2027")
+    assert_not open_map.authenticate_edit_secret("my-new-key-2026")
 
-    # Protected map with email omits the edit key and add-key link
+    # Leaving key blank clears it and opens editing to everyone
+    post manage_map_key_path(open_map.slug), params: { token: token, edit_secret: "" }
+    assert_redirected_to map_path(open_map.slug)
+    assert open_map.reload.open_for_editing?
+
+    # Protected map with email omits the edit key value and includes Manage Map Key link
     assert_emails 1 do
       perform_enqueued_jobs do
         post maps_path, params: {
@@ -504,10 +515,9 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     end
     locked_mail = ActionMailer::Base.deliveries.last
     assert_includes locked_mail.text_part.body.to_s, "http://www.example.com/email-locked-map"
+    assert_includes locked_mail.text_part.body.to_s, "/email-locked-map/manage-key?token="
     assert_not_includes locked_mail.text_part.body.to_s, "keep-me-private"
-    assert_not_includes locked_mail.text_part.body.to_s, "/add-key"
     assert_not_includes locked_mail.html_part.body.to_s, "keep-me-private"
-    assert_not_includes locked_mail.html_part.body.to_s, "/add-key"
   end
 
   test "marker detail omits placeholder and collapses spacing when notes are blank" do

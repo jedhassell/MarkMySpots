@@ -39,35 +39,30 @@
               <a href="<%= @map_url %>" style="color:#6B6456;text-decoration:underline;"><%= @map_url %></a>
             </p>
 
-            <!-- Map Access Callout (NEVER includes the Map Edit Key) -->
+            <!-- Manage Map Key Callout (NEVER includes the Map Edit Key value) -->
             <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:22px;background-color:#F5F1E8;border:1px solid #DCD4C3;border-radius:8px;">
               <tr>
                 <td style="padding:14px 16px;">
-                  <% if @add_key_url.present? %>
-                    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#6B6456;margin-bottom:5px;">
-                      Open Map &middot; Anyone Can Edit
-                    </div>
-                    <p style="margin:0 0 12px 0;font-size:13px;line-height:1.5;color:#4A453B;">
-                      Want to lock editing later? Use this private one-time link to add a Map Edit Key. Keep it to yourself &mdash; it stops working as soon as a key is set.
-                    </p>
-                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                      <tr>
-                        <td style="border-radius:6px;background-color:#FCFBF7;border:1px solid #CFC6B4;">
-                          <a href="<%= @add_key_url %>"
-                             style="display:inline-block;padding:8px 14px;font-size:12px;font-weight:600;color:#151A1E;text-decoration:none;border-radius:6px;">
-                            Add a Map Edit Key
-                          </a>
-                        </td>
-                      </tr>
-                    </table>
-                  <% else %>
-                    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#6B6456;margin-bottom:5px;">
-                      Edit Access Protected
-                    </div>
-                    <p style="margin:0;font-size:13px;line-height:1.5;color:#4A453B;">
-                      Anyone with the map link can view it. Editing is protected by the Map Edit Key you chose at creation (we don't send keys by email).
-                    </p>
-                  <% end %>
+                  <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#6B6456;margin-bottom:5px;">
+                    Manage Map Key
+                  </div>
+                  <p style="margin:0 0 12px 0;font-size:13px;line-height:1.5;color:#4A453B;">
+                    <% if @map.secret_protected? %>
+                      Editing is protected by the Map Edit Key you chose at creation (we don't send keys by email). Use this private link to change or remove it anytime.
+                    <% else %>
+                      Anyone with the map link can currently edit. Use this private link anytime to set a Map Edit Key.
+                    <% end %>
+                  </p>
+                  <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                      <td style="border-radius:6px;background-color:#FCFBF7;border:1px solid #CFC6B4;">
+                        <a href="<%= @manage_key_url %>"
+                           style="display:inline-block;padding:8px 14px;font-size:12px;font-weight:600;color:#151A1E;text-decoration:none;border-radius:6px;">
+                          Manage Map Key
+                        </a>
+                      </td>
+                    </tr>
+                  </table>
                 </td>
               </tr>
             </table>
@@ -75,7 +70,7 @@
             <!-- Footer -->
             <p style="margin:20px 0 0 0;padding-top:14px;border-top:1px solid #E6DFD2;font-size:11px;line-height:1.5;color:#7D7565;">
               Sent by Mark My Spots &bull; No account required.<br>
-              Your email is only used for map configuration updates.
+              Your email is only used for map edit key configuration.
             </p>
           </td>
         </tr>

@@ -20,9 +20,7 @@ class Map < ApplicationRecord
   attr_reader :edit_secret
   attr_accessor :remove_edit_secret, :creator_email
 
-  generates_token_for :add_edit_key do
-    edit_secret_digest
-  end
+  generates_token_for :manage_edit_key
 
   before_validation :normalize_slug
   before_validation :clear_edit_secret_if_requested
