@@ -87,22 +87,22 @@
 
             <div class="rounded-md bg-[#F5F1E8] p-3.5 sm:p-4 border border-[#DCD4C3] space-y-2">
               <%= f.label :edit_secret, "Map Edit Key", class: "block text-[0.78rem] font-semibold tracking-[0.02em] text-[#2B2721]" %>
-              <%= f.text_field :edit_secret,
-                  autocomplete: "off",
-                  placeholder: "Optional, only people with key can edit",
+              <%= f.password_field :edit_secret,
+                  autocomplete: "new-password",
+                  placeholder: "Optional",
                   class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 py-2 text-base sm:text-sm font-mono text-[#151A1E] placeholder:font-sans placeholder:text-sm placeholder:text-[#9A9282] focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
               <p class="text-xs text-[#645D50] leading-relaxed">
-                Leave blank to allow anyone to edit.
+                Only people with key can edit. Leave blank to allow anyone to edit.
               </p>
 
               <div class="pt-2 border-t border-[#E3DCCD] space-y-2">
                 <%= f.label :creator_email, "Email", class: "block text-[0.78rem] font-semibold tracking-[0.02em] text-[#2B2721]" %>
                 <%= f.email_field :creator_email,
                     autocomplete: "email",
-                    placeholder: "Optional, you@example.com",
+                    placeholder: "Optional",
                     class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 py-2 text-base sm:text-sm text-[#151A1E] placeholder:text-[#9A9282] focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
                 <p class="text-xs text-[#645D50] leading-relaxed">
-                  Used for map edit key configuration.
+                  Used only for changing key settings later.
                 </p>
               </div>
             </div>

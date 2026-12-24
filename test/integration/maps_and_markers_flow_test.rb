@@ -10,6 +10,7 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     get root_path
     assert_response :success
     assert_select "h1", /no account required/i
+    assert_select 'input[type="password"][name="map[edit_secret]"]'
 
     # 2. Create a secret-protected map -> auto-unlocks creator session & flashes one-time secret
     post maps_path, params: {
@@ -25,6 +26,7 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_not_includes response.body, "Your map is ready"
     assert_includes response.body, "Add Spot"
+    assert_select 'input[type="password"][name="map[edit_secret]"]'
 
     map = Map.find_by!(slug: "pacific-road-trip")
     assert_equal 1, map.reload.views_count
@@ -66,6 +68,8 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_redirected_to map_path(map.slug)
     follow_redirect!
     assert_includes response.body, "Unlock to edit"
+    assert_select 'input[type="password"][name="edit_secret"]'
+    assert_select 'input[type="password"][data-clipboard-target="magicSecret"]'
     assert_not_includes response.body, "Search places to add..."
     assert_includes response.headers["Cache-Control"].to_s, "no-store"
 
@@ -443,7 +447,7 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select 'label[for="map_creator_email"]', text: "Email"
     assert_select 'input#map_creator_email[placeholder*="Optional"]'
-    assert_includes response.body, "Used for map edit key configuration."
+    assert_includes response.body, "Used only for changing key settings later."
 
     # Blank email sends no mail
     assert_no_enqueued_jobs(only: ActionMailer::MailDeliveryJob) do
@@ -485,6 +489,7 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_includes response.body, '<meta name="robots" content="noindex, nofollow">'
     assert_includes response.body, "Manage Map Key"
     assert_includes response.body, "Leave blank to allow anyone to edit."
+    assert_select 'input[type="password"][name="edit_secret"]'
 
     # Submitting valid token with a key sets it and unlocks the session
     post manage_map_key_path(open_map.slug), params: { token: token, edit_secret: "my-new-key-2026" }
