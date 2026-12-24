@@ -8,6 +8,8 @@ services:
       RAILS_ENV: development
       BUNDLE_PATH: /usr/local/bundle
       VIPS_CONCURRENCY: "1"
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     volumes:
       - .:/app
       - bundle_cache:/usr/local/bundle
