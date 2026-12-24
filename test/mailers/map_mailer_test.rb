@@ -16,7 +16,7 @@ class MapMailerTest < ActionMailer::TestCase
       assert_includes body, "http://www.example.com/north-bay-breweries"
       assert_includes body, "/north-bay-breweries/manage-key?token="
       assert_includes body, "Manage Map Key"
-      assert_includes body, "map edit key configuration"
+      assert_includes body, "map key settings"
     end
   end
 
