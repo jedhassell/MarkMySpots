@@ -1,0 +1,610 @@
+<% content_for :title, "AI & Agent Docs (MCP & WebMCP) | Mark My Spots" %>
+<% content_for :og_description, "Connect ChatGPT, Claude, Cursor, or browser AI agents to Mark My Spots using Remote MCP or WebMCP." %>
+
+<%
+  mcp_client_config = JSON.pretty_generate({
+    mcpServers: {
+      "mark-my-spots" => {
+        type: "http",
+        url: @mcp_endpoint
+      }
+    }
+  })
+
+  curl_list_tools = <<~SH.strip
+    curl -X POST #{@mcp_endpoint} \\
+      -H "Content-Type: application/json" \\
+      -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+  SH
+
+  curl_create_map = <<~SH.strip
+    curl -X POST #{@mcp_endpoint} \\
+      -H "Content-Type: application/json" \\
+      -d '{
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "create_map",
+          "arguments": {
+            "title": "SF Coffee Crawl",
+            "description": "Morning espresso stops around the Mission.",
+            "basemap": "light",
+            "near": { "latitude": 37.76, "longitude": -122.42 },
+            "markers": [
+              {
+                "title": "Dolores Park",
+                "latitude": 37.7596,
+                "longitude": -122.4269,
+                "notes": "Grab a sunny spot on the hill.",
+                "color": "emerald",
+                "icon": "tree"
+              },
+              {
+                "title": "Tartine Bakery",
+                "address": "600 Guerrero St, San Francisco, CA",
+                "notes": "Go early for morning buns.",
+                "color": "amber",
+                "icon": "coffee"
+              }
+            ]
+          }
+        }
+      }'
+  SH
+
+  create_map_response = JSON.pretty_generate({
+    jsonrpc: "2.0",
+    id: 2,
+    result: {
+      content: [
+        {
+          type: "text",
+          text: JSON.pretty_generate({
+            slug: "sf-coffee-crawl",
+            title: "SF Coffee Crawl",
+            description: "Morning espresso stops around the Mission.",
+            basemap: "light",
+            url: "#{@base_url}/sf-coffee-crawl",
+            secret_protected: false,
+            email_sent: false,
+            markers_created: 2,
+            markers: [
+              {
+                id: 101,
+                title: "Dolores Park",
+                address: "",
+                latitude: 37.7596,
+                longitude: -122.4269,
+                color: "emerald",
+                icon: "tree",
+                notes: "Grab a sunny spot on the hill.",
+                url: "#{@base_url}/sf-coffee-crawl?spot=101",
+                google_maps_url: "https://www.google.com/maps/search/?api=1&query=37.7596%2C-122.4269"
+              },
+              {
+                id: 102,
+                title: "Tartine Bakery",
+                address: "600 Guerrero St, San Francisco, CA",
+                latitude: 37.7615,
+                longitude: -122.4241,
+                color: "amber",
+                icon: "coffee",
+                notes: "Go early for morning buns.",
+                url: "#{@base_url}/sf-coffee-crawl?spot=102",
+                google_maps_url: "https://www.google.com/maps/search/?api=1&query=Tartine+Bakery%2C+600+Guerrero+St%2C+San+Francisco%2C+CA"
+              }
+            ]
+          })
+        }
+      ],
+      isError: false
+    }
+  })
+
+  curl_add_markers = <<~SH.strip
+    curl -X POST #{@mcp_endpoint} \\
+      -H "Content-Type: application/json" \\
+      -d '{
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "add_markers",
+          "arguments": {
+            "slug": "sf-coffee-crawl",
+            "edit_secret": "optional-if-protected",
+            "near": { "latitude": 37.76, "longitude": -122.42 },
+            "markers": [
+              {
+                "title": "Ritual Coffee Roasters",
+                "address": "1026 Valencia St, San Francisco, CA",
+                "icon": "coffee",
+                "color": "coral"
+              }
+            ]
+          }
+        }
+      }'
+  SH
+
+  curl_get_update_delete = <<~SH.strip
+    # Read a map (accepts either a slug or a full map URL)
+    curl -X POST #{@mcp_endpoint} \\
+      -H "Content-Type: application/json" \\
+      -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_map","arguments":{"slug":"#{@base_url}/sf-coffee-crawl"}}}'
+
+    # Update a marker (omit fields you want to leave unchanged)
+    curl -X POST #{@mcp_endpoint} \\
+      -H "Content-Type: application/json" \\
+      -d '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"update_marker","arguments":{"slug":"sf-coffee-crawl","marker_id":102,"notes":"Country loaf comes out around 5pm."}}}'
+
+    # Delete a marker
+    curl -X POST #{@mcp_endpoint} \\
+      -H "Content-Type: application/json" \\
+      -d '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"delete_marker","arguments":{"slug":"sf-coffee-crawl","marker_id":101}}}'
+  SH
+
+  webmcp_js_example = <<~JS.strip
+    // Mark My Spots automatically registers tools on pages where WebMCP is available.
+    const modelContext = document.modelContext || navigator.modelContext
+
+    if (modelContext) {
+      // Browser agents discover these tools automatically:
+      // - Server-backed (every page): create_map, get_map, update_map,
+      //   add_markers, update_marker, delete_marker, search_places
+      // - Live tab-only (map pages): get_current_map, focus_marker
+      // - Declarative HTML form (locked maps): unlock_map
+
+      // Example payload shape passed to focus_marker on an open map page:
+      // { title: "Tartine Bakery" }  -> flies the map & opens its detail drawer
+      // { marker_id: 102 }           -> jumps directly by marker ID
+      console.log("WebMCP is active on this page:", modelContext)
+    }
+  JS
+
+  browser_only_tools = [
+    {
+      name: "get_current_map",
+      title: "Get Current Map",
+      scope: "WebMCP · Map Page",
+      description: "Read the map currently open in this browser tab, including live pins and edit status, with zero network request.",
+      inputSchema: { type: "object", required: [], properties: {} },
+      annotations: { readOnlyHint: true, destructiveHint: false }
+    },
+    {
+      name: "focus_marker",
+      title: "Focus Marker",
+      scope: "WebMCP · Map Page",
+      description: "Fly the visible Leaflet map to a pinned spot by marker_id or title and open its detail drawer.",
+      inputSchema: {
+        type: "object",
+        required: [],
+        properties: {
+          marker_id: { type: "integer", description: "ID of the marker to focus." },
+          title: { type: "string", description: "Spot title (case-insensitive match) if marker_id is unknown." }
+        }
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false }
+    }
+  ]
+
+  declarative_form_snippet = <<~HTML.strip
+    <form action="/your-map/unlock"
+          method="post"
+          toolname="unlock_map"
+          tooldescription="Unlock this protected map for editing in the current browser session using its Map Edit Key.">
+      <input type="password"
+             name="edit_secret"
+             required
+             toolparamdescription="The Map Edit Key required to unlock editing on this map.">
+    </form>
+  HTML
+%>
+
+<div class="mms-grid-bg min-h-screen" data-controller="clipboard">
+  <!-- Top Bar -->
+  <header class="sticky top-0 z-20 bg-[#F5F1E8]/95 backdrop-blur-sm border-b border-[#D5CCB9]">
+    <div class="max-w-5xl mx-auto px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+      <a href="<%= root_path %>" class="flex items-center gap-2.5 group">
+        <div class="w-8 h-8 rounded-md bg-[#151A1E] text-[#FCFBF7] flex items-center justify-center group-hover:bg-[#C2412D] transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2C7.58 2 4 5.58 4 10c0 5.25 8 12 8 12s8-6.75 8-12c0-4.42-3.58-8-8-8z"/>
+            <circle cx="12" cy="10" r="2.75" fill="currentColor"/>
+          </svg>
+        </div>
+        <span class="font-editorial mms-brand-text text-[#151A1E]">Mark My Spots</span>
+      </a>
+
+      <nav class="flex flex-wrap items-center gap-2 sm:gap-4 text-xs font-semibold text-[#544E43]">
+        <a href="#remote-mcp" class="hover:text-[#C2412D] transition">Remote MCP</a>
+        <a href="#webmcp" class="hover:text-[#C2412D] transition">WebMCP</a>
+        <a href="#tools" class="hover:text-[#C2412D] transition">Tools</a>
+        <a href="#limits" class="hover:text-[#C2412D] transition">Keys &amp; Limits</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 sm:px-8 py-10 sm:py-14 space-y-12">
+    <!-- Hero -->
+    <section class="space-y-5">
+      <div class="font-mono-label text-[0.72rem] uppercase tracking-[0.12em] text-[#6B6456]">
+        Remote MCP · Browser WebMCP · Zero Accounts
+      </div>
+      <h1 class="font-editorial mms-hero-h1 text-[#151A1E] max-w-3xl">
+        Build maps with <span class="mms-accent-underline">AI agents.</span>
+      </h1>
+      <p class="text-[0.98rem] text-[#4A453B] leading-relaxed max-w-2xl">
+        Mark My Spots supports two zero-install ways for AI assistants to create maps, pin spots, and navigate places:
+        <strong>Remote MCP</strong> (for ChatGPT web, Claude, Cursor, and HTTP scripts) and
+        <strong>Browser WebMCP</strong> (for browser-based agents interacting directly with an open tab).
+      </p>
+
+      <!-- Endpoint Bar -->
+      <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] shadow-[5px_5px_0_#E4DCCB] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="font-mono-label text-[11px] uppercase tracking-wider text-[#6B6456] mb-1">Remote MCP Endpoint</div>
+          <code class="font-mono-label text-sm sm:text-base font-medium text-[#151A1E] break-all"><%= @mcp_endpoint %></code>
+        </div>
+        <button type="button"
+                data-action="clipboard#copy"
+                data-clipboard-text-param="<%= @mcp_endpoint %>"
+                class="shrink-0 inline-flex items-center justify-center px-4 py-2 rounded-md bg-[#C2412D] hover:bg-[#A53422] text-white text-xs font-semibold transition cursor-pointer">
+          Copy URL
+        </button>
+      </div>
+
+      <!-- Method Comparison -->
+      <div class="grid md:grid-cols-2 gap-4 pt-2">
+        <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-editorial mms-feature-h3 text-[#151A1E]">Remote MCP</h2>
+            <span class="font-mono-label text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#151A1E] text-[#FCFBF7]">Server</span>
+          </div>
+          <p class="text-sm text-[#544E43] leading-relaxed">
+            Best for ChatGPT web, Claude.ai, Cursor, Claude Desktop, or calling the JSON-RPC endpoint directly from scripts with <code>curl</code>. No local software to install.
+          </p>
+        </div>
+
+        <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-editorial mms-feature-h3 text-[#151A1E]">Browser WebMCP</h2>
+            <span class="font-mono-label text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#F5F1E8] border border-[#CFC6B4] text-[#2B2721]">Client</span>
+          </div>
+          <p class="text-sm text-[#544E43] leading-relaxed">
+            Best for in-browser AI assistants on WebMCP-enabled browsers. Automatically exposes server tools plus live tab actions like reading visible pins and flying the map to a spot.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1: Remote MCP -->
+    <section id="remote-mcp" class="scroll-mt-20 space-y-6">
+      <div class="border-b border-[#D5CCB9] pb-3">
+        <div class="font-mono-label text-xs font-semibold tracking-widest text-[#C2412D] mb-1">01</div>
+        <h2 class="font-editorial text-2xl sm:text-3xl text-[#151A1E]">Remote MCP (<code>POST /mcp</code>)</h2>
+        <p class="text-sm text-[#544E43] mt-1">
+          Stateless Streamable HTTP JSON-RPC 2.0 endpoint. Works with protocol versions <code>2026-07-28</code>, <code>2025-11-25</code>, <code>2025-06-18</code>, <code>2025-03-26</code>, and <code>2024-11-05</code> — no session cookie or prior <code>initialize</code> handshake required.
+        </p>
+      </div>
+
+      <!-- Setup Cards -->
+      <div class="grid md:grid-cols-3 gap-4">
+        <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-5 space-y-2.5">
+          <h3 class="font-editorial mms-feature-h3 text-[#151A1E]">ChatGPT Web</h3>
+          <ol class="text-sm text-[#544E43] space-y-1.5 list-decimal pl-4 leading-relaxed">
+            <li>Open <strong>Apps / Plugins</strong> settings in ChatGPT.</li>
+            <li>Choose <strong>Add custom MCP server</strong>.</li>
+            <li>Set URL to <code><%= @mcp_endpoint %></code>.</li>
+            <li>Select <strong>No authentication</strong> and save.</li>
+          </ol>
+        </div>
+
+        <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-5 space-y-2.5 md:col-span-2">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-editorial mms-feature-h3 text-[#151A1E]">Claude, Cursor &amp; MCP Clients</h3>
+            <button type="button"
+                    data-action="clipboard#copy"
+                    data-clipboard-text-param="<%= mcp_client_config %>"
+                    class="px-2.5 py-1 rounded border border-[#CFC6B4] bg-[#F5F1E8] hover:bg-[#EDE7DA] text-[11px] font-semibold text-[#151A1E] transition cursor-pointer">
+              Copy JSON
+            </button>
+          </div>
+          <pre class="rounded-md bg-[#151A1E] text-[#F5F1E8] p-3.5 text-xs font-mono-label overflow-x-auto leading-relaxed"><code><%= mcp_client_config %></code></pre>
+        </div>
+      </div>
+
+      <!-- Example 1: List tools -->
+      <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] shadow-[5px_5px_0_#E4DCCB] p-5 sm:p-6 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="font-editorial mms-feature-h3 text-[#151A1E]">List available tools</h3>
+            <p class="text-xs text-[#645D50] mt-0.5">Verify connectivity and inspect every tool schema.</p>
+          </div>
+          <button type="button"
+                  data-action="clipboard#copy"
+                  data-clipboard-text-param="<%= curl_list_tools %>"
+                  class="shrink-0 px-3 py-1.5 rounded-md border border-[#CFC6B4] bg-[#F5F1E8] hover:bg-[#EDE7DA] text-xs font-semibold text-[#151A1E] transition cursor-pointer">
+            Copy
+          </button>
+        </div>
+        <pre class="rounded-md bg-[#151A1E] text-[#F5F1E8] p-4 text-xs font-mono-label overflow-x-auto leading-relaxed"><code><%= curl_list_tools %></code></pre>
+      </div>
+
+      <!-- Example 2: Create map -->
+      <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] shadow-[5px_5px_0_#E4DCCB] p-5 sm:p-6 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="font-editorial mms-feature-h3 text-[#151A1E]">Create a map with initial markers</h3>
+            <p class="text-xs text-[#645D50] mt-0.5">
+              Provide exact <code>latitude</code>/<code>longitude</code> when you have them, or omit them and pass an <code>address</code> so Mark My Spots geocodes server-side.
+            </p>
+          </div>
+          <button type="button"
+                  data-action="clipboard#copy"
+                  data-clipboard-text-param="<%= curl_create_map %>"
+                  class="shrink-0 px-3 py-1.5 rounded-md border border-[#CFC6B4] bg-[#F5F1E8] hover:bg-[#EDE7DA] text-xs font-semibold text-[#151A1E] transition cursor-pointer">
+            Copy
+          </button>
+        </div>
+        <pre class="rounded-md bg-[#151A1E] text-[#F5F1E8] p-4 text-xs font-mono-label overflow-x-auto leading-relaxed"><code><%= curl_create_map %></code></pre>
+
+        <div class="space-y-1.5">
+          <div class="font-mono-label text-[11px] uppercase tracking-wider text-[#6B6456]">Sample Response</div>
+          <pre class="rounded-md bg-[#F5F1E8] border border-[#DCD4C3] text-[#2B2721] p-4 text-xs font-mono-label overflow-x-auto leading-relaxed"><code><%= create_map_response %></code></pre>
+        </div>
+      </div>
+
+      <!-- Example 3: Add markers -->
+      <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] shadow-[5px_5px_0_#E4DCCB] p-5 sm:p-6 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="font-editorial mms-feature-h3 text-[#151A1E]">Batch-add markers to an existing map</h3>
+            <p class="text-xs text-[#645D50] mt-0.5">
+              Include <code>edit_secret</code> only if the map is protected. Omit it for open maps.
+            </p>
+          </div>
+          <button type="button"
+                  data-action="clipboard#copy"
+                  data-clipboard-text-param="<%= curl_add_markers %>"
+                  class="shrink-0 px-3 py-1.5 rounded-md border border-[#CFC6B4] bg-[#F5F1E8] hover:bg-[#EDE7DA] text-xs font-semibold text-[#151A1E] transition cursor-pointer">
+            Copy
+          </button>
+        </div>
+        <pre class="rounded-md bg-[#151A1E] text-[#F5F1E8] p-4 text-xs font-mono-label overflow-x-auto leading-relaxed"><code><%= curl_add_markers %></code></pre>
+      </div>
+
+      <!-- Example 4: Get / Update / Delete -->
+      <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] shadow-[5px_5px_0_#E4DCCB] p-5 sm:p-6 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="font-editorial mms-feature-h3 text-[#151A1E]">Read, update, or delete</h3>
+            <p class="text-xs text-[#645D50] mt-0.5">
+              <code>slug</code> accepts either the bare slug (<code>sf-coffee-crawl</code>) or the full URL (<code><%= @base_url %>/sf-coffee-crawl</code>).
+            </p>
+          </div>
+          <button type="button"
+                  data-action="clipboard#copy"
+                  data-clipboard-text-param="<%= curl_get_update_delete %>"
+                  class="shrink-0 px-3 py-1.5 rounded-md border border-[#CFC6B4] bg-[#F5F1E8] hover:bg-[#EDE7DA] text-xs font-semibold text-[#151A1E] transition cursor-pointer">
+            Copy
+          </button>
+        </div>
+        <pre class="rounded-md bg-[#151A1E] text-[#F5F1E8] p-4 text-xs font-mono-label overflow-x-auto leading-relaxed"><code><%= curl_get_update_delete %></code></pre>
+      </div>
+    </section>
+
+    <!-- Section 2: Browser WebMCP -->
+    <section id="webmcp" class="scroll-mt-20 space-y-6">
+      <div class="border-b border-[#D5CCB9] pb-3">
+        <div class="font-mono-label text-xs font-semibold tracking-widest text-[#C2412D] mb-1">02</div>
+        <h2 class="font-editorial text-2xl sm:text-3xl text-[#151A1E]">Browser WebMCP</h2>
+        <p class="text-sm text-[#544E43] mt-1">
+          Every public page automatically checks for <code>document.modelContext</code> (and earlier <code>navigator.modelContext</code> previews). On browsers without WebMCP, it quietly does nothing.
+        </p>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-5 space-y-2.5">
+          <h3 class="font-editorial mms-feature-h3 text-[#151A1E]">What gets registered automatically</h3>
+          <ul class="text-sm text-[#544E43] space-y-1.5 list-disc pl-4 leading-relaxed">
+            <li><strong>On public pages:</strong> all 7 server-backed tools bridged to <code>/mcp</code>. Calling <code>create_map</code> navigates to the new map by default (pass <code>navigate: false</code> to stay put).</li>
+            <li><strong>On map pages (<code>/:slug</code>):</strong> <code>slug</code> defaults to the open map, edits auto-refresh the active map, and two extra live tools appear: <code>get_current_map</code> and <code>focus_marker</code>.</li>
+            <li><strong>On admin &amp; key pages:</strong> WebMCP is intentionally disabled on <code>/metrics</code> and <code>/:slug/manage-key</code>.</li>
+          </ul>
+        </div>
+
+        <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-5 space-y-2.5">
+          <h3 class="font-editorial mms-feature-h3 text-[#151A1E]">Example browser-agent prompts</h3>
+          <div class="space-y-2 text-xs text-[#2B2721]">
+            <div class="rounded-md bg-[#F5F1E8] border border-[#DCD4C3] p-2.5">
+              “Create a map called <em>Portland Bookshops</em> with Powell’s Books and two coffee shops nearby, then open it.”
+            </div>
+            <div class="rounded-md bg-[#F5F1E8] border border-[#DCD4C3] p-2.5">
+              “What spots are on the map currently open in this tab?”
+            </div>
+            <div class="rounded-md bg-[#F5F1E8] border border-[#DCD4C3] p-2.5">
+              “Focus the pin for Tartine Bakery and show its notes.”
+            </div>
+            <div class="rounded-md bg-[#F5F1E8] border border-[#DCD4C3] p-2.5">
+              “Add two bakeries near the current map’s pins.”
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Imperative JS example -->
+      <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] shadow-[5px_5px_0_#E4DCCB] p-5 sm:p-6 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="font-editorial mms-feature-h3 text-[#151A1E]">Imperative API (<code>registerTool</code> / <code>provideContext</code>)</h3>
+            <p class="text-xs text-[#645D50] mt-0.5">
+              Tools register on page connect and unregister cleanly on Turbo navigation.
+            </p>
+          </div>
+          <button type="button"
+                  data-action="clipboard#copy"
+                  data-clipboard-text-param="<%= webmcp_js_example %>"
+                  class="shrink-0 px-3 py-1.5 rounded-md border border-[#CFC6B4] bg-[#F5F1E8] hover:bg-[#EDE7DA] text-xs font-semibold text-[#151A1E] transition cursor-pointer">
+            Copy
+          </button>
+        </div>
+        <pre class="rounded-md bg-[#151A1E] text-[#F5F1E8] p-4 text-xs font-mono-label overflow-x-auto leading-relaxed"><code><%= webmcp_js_example %></code></pre>
+      </div>
+
+      <!-- Declarative form example -->
+      <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] shadow-[5px_5px_0_#E4DCCB] p-5 sm:p-6 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="font-editorial mms-feature-h3 text-[#151A1E]">Declarative HTML form (<code>unlock_map</code>)</h3>
+            <p class="text-xs text-[#645D50] mt-0.5">
+              The Unlock modal form on map pages exposes standard WebMCP HTML attributes so agents can unlock a session with a user-supplied Map Edit Key.
+            </p>
+          </div>
+          <button type="button"
+                  data-action="clipboard#copy"
+                  data-clipboard-text-param="<%= declarative_form_snippet %>"
+                  class="shrink-0 px-3 py-1.5 rounded-md border border-[#CFC6B4] bg-[#F5F1E8] hover:bg-[#EDE7DA] text-xs font-semibold text-[#151A1E] transition cursor-pointer">
+            Copy
+          </button>
+        </div>
+        <pre class="rounded-md bg-[#151A1E] text-[#F5F1E8] p-4 text-xs font-mono-label overflow-x-auto leading-relaxed"><code><%= declarative_form_snippet %></code></pre>
+      </div>
+    </section>
+
+    <!-- Section 3: Tool Reference -->
+    <section id="tools" class="scroll-mt-20 space-y-6">
+      <div class="border-b border-[#D5CCB9] pb-3">
+        <div class="font-mono-label text-xs font-semibold tracking-widest text-[#C2412D] mb-1">03</div>
+        <h2 class="font-editorial text-2xl sm:text-3xl text-[#151A1E]">Tool Reference</h2>
+        <p class="text-sm text-[#544E43] mt-1">
+          Complete list of tools exposed by Remote MCP and Browser WebMCP, rendered directly from the live server definitions.
+        </p>
+      </div>
+
+      <div class="space-y-4">
+        <% all_tools = @tools.map { |t| t.merge(scope: "Remote MCP + WebMCP") } + browser_only_tools %>
+        <% all_tools.each do |tool| %>
+          <%
+            schema = tool[:inputSchema] || {}
+            required_keys = Array(schema[:required]).map(&:to_s)
+            properties = schema[:properties] || {}
+            annotations = tool[:annotations] || {}
+          %>
+          <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <code class="font-mono-label text-sm font-semibold text-[#151A1E] bg-[#F5F1E8] border border-[#DCD4C3] px-2.5 py-0.5 rounded"><%= tool[:name] %></code>
+                <span class="font-mono-label text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#151A1E]/5 text-[#544E43]"><%= tool[:scope] %></span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <% if annotations[:readOnlyHint] %>
+                  <span class="font-mono-label text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700">Read-only</span>
+                <% elsif annotations[:destructiveHint] %>
+                  <span class="font-mono-label text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-800">Destructive</span>
+                <% else %>
+                  <span class="font-mono-label text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#F5F1E8] border border-[#CFC6B4] text-[#544E43]">Write</span>
+                <% end %>
+              </div>
+            </div>
+
+            <p class="text-sm text-[#4A453B] leading-relaxed"><%= tool[:description] %></p>
+
+            <% if properties.any? %>
+              <div class="border-t border-[#ECE6D9] pt-3 overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead>
+                    <tr class="font-mono-label text-[10px] uppercase tracking-wider text-[#6B6456]">
+                      <th class="pb-1.5 pr-4 font-semibold">Parameter</th>
+                      <th class="pb-1.5 pr-4 font-semibold">Type</th>
+                      <th class="pb-1.5 font-semibold">Description</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[#F0EAE0] text-[#4A453B]">
+                    <% properties.each do |prop_name, prop| %>
+                      <%
+                        prop_type = prop[:enum] ? "#{prop[:type]} (#{prop[:enum].join(', ')})" : prop[:type].to_s
+                        is_required = required_keys.include?(prop_name.to_s)
+                      %>
+                      <tr>
+                        <td class="py-1.5 pr-4 align-top whitespace-nowrap">
+                          <code class="font-mono-label font-medium text-[#151A1E]"><%= prop_name %></code>
+                          <% if is_required %>
+                            <span class="ml-1 font-mono-label text-[10px] text-[#C2412D] font-semibold">required</span>
+                          <% end %>
+                        </td>
+                        <td class="py-1.5 pr-4 align-top font-mono-label text-[11px] text-[#6B6456]"><%= prop_type %></td>
+                        <td class="py-1.5 align-top leading-relaxed"><%= prop[:description] %></td>
+                      </tr>
+                    <% end %>
+                  </tbody>
+                </table>
+              </div>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+
+      <!-- Enum Quick Reference -->
+      <div class="grid md:grid-cols-3 gap-4">
+        <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-4 space-y-2">
+          <div class="font-mono-label text-[11px] uppercase tracking-wider text-[#6B6456]">Basemaps</div>
+          <div class="flex flex-wrap gap-1.5">
+            <% Map::BASEMAPS.each_key do |key| %>
+              <code class="font-mono-label text-xs px-2 py-0.5 rounded bg-[#F5F1E8] border border-[#DCD4C3] text-[#151A1E]"><%= key %></code>
+            <% end %>
+          </div>
+        </div>
+        <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-4 space-y-2">
+          <div class="font-mono-label text-[11px] uppercase tracking-wider text-[#6B6456]">Marker Colors</div>
+          <div class="flex flex-wrap gap-1.5">
+            <% Marker::COLORS.each do |key, meta| %>
+              <span class="inline-flex items-center gap-1.5 font-mono-label text-xs px-2 py-0.5 rounded bg-[#F5F1E8] border border-[#DCD4C3] text-[#151A1E]">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: <%= meta[:hex] %>"></span>
+                <%= key %>
+              </span>
+            <% end %>
+          </div>
+        </div>
+        <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-4 space-y-2">
+          <div class="font-mono-label text-[11px] uppercase tracking-wider text-[#6B6456]">Marker Icons</div>
+          <div class="flex flex-wrap gap-1.5">
+            <% Marker::ICONS.each do |key, meta| %>
+              <code class="font-mono-label text-xs px-2 py-0.5 rounded bg-[#F5F1E8] border border-[#DCD4C3] text-[#151A1E]"><%= meta[:emoji] %> <%= key %></code>
+            <% end %>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Keys & Limits -->
+    <section id="limits" class="scroll-mt-20 space-y-4">
+      <div class="border-b border-[#D5CCB9] pb-3">
+        <div class="font-mono-label text-xs font-semibold tracking-widest text-[#C2412D] mb-1">04</div>
+        <h2 class="font-editorial text-2xl sm:text-3xl text-[#151A1E]">Map Edit Keys, Geocoding &amp; Limits</h2>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-5 space-y-2">
+          <h3 class="font-editorial mms-feature-h3 text-[#151A1E]">Map Edit Keys &amp; Privacy</h3>
+          <ul class="text-sm text-[#544E43] space-y-1.5 list-disc pl-4 leading-relaxed">
+            <li>Open maps can be edited by anyone without a key.</li>
+            <li>Protected maps require <code>edit_secret</code> on <code>update_map</code>, <code>add_markers</code>, <code>update_marker</code>, and <code>delete_marker</code>.</li>
+            <li>Keys are never echoed in tool responses or emailed in plain text. Supplying <code>creator_email</code> sends the map URL and a private Manage Map Key link.</li>
+            <li>Maps created via MCP stay unlisted from the public sitemap (<code>in_sitemap: false</code>) by default.</li>
+          </ul>
+        </div>
+
+        <div class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-5 space-y-2">
+          <h3 class="font-editorial mms-feature-h3 text-[#151A1E]">Geocoding &amp; Rate Limits</h3>
+          <ul class="text-sm text-[#544E43] space-y-1.5 list-disc pl-4 leading-relaxed">
+            <li><strong>Markers per call:</strong> up to <%= McpServer::MAX_MARKERS_PER_CALL %> markers in <code>create_map</code> or <code>add_markers</code>.</li>
+            <li><strong>Server-side geocoding:</strong> up to <%= McpServer::MAX_GEOCODES_PER_CALL %> geocodes per call when coordinates are omitted. Pass <code>near</code> (or exact coordinates) for best accuracy.</li>
+            <li><strong>Rate limit:</strong> 60 <code>POST /mcp</code> requests per minute per IP.</li>
+            <li><strong>Notes escaping:</strong> plain text <code>notes</code> are safely HTML-escaped before saving.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>

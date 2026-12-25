@@ -10,6 +10,7 @@ Rails.application.routes.draw do
   get "/geocode/reverse", to: "geocodes#reverse", as: :geocode_reverse
 
   match "/mcp", to: "mcp#handle", via: %i[post get delete options], as: :mcp
+  get "/docs", to: "docs#show", as: :docs
 
   get "/metrics", to: "metrics#show", as: :metrics
   post "/metrics/login", to: "metrics#login", as: :metrics_login

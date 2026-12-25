@@ -11,7 +11,7 @@ class Map < ApplicationRecord
 
   RESERVED_SLUGS = %w[
     maps markers geocode up rails assets active_storage
-    new edit admin api m login logout metrics mcp
+    new edit admin api m login logout metrics mcp docs
   ].freeze
 
   has_many :markers, -> { order(Arel.sql("markers.title COLLATE NOCASE ASC"), :id) }, dependent: :destroy
