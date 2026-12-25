@@ -1,5 +1,7 @@
 <% content_for :title, "#{@map.title} | Mark My Spots" %>
 <% content_for :og_title, @map.title %>
+<% content_for :webmcp_slug, @map.slug %>
+<% content_for :webmcp_title, @map.title %>
 <%
   default_desc = if @markers.any?
     sample_names = @markers.first(4).map(&:title).join(", ")
@@ -323,13 +325,20 @@
         </button>
       </div>
 
-      <%= form_with url: unlock_map_path(@map.slug), method: :post, class: "space-y-4" do |f| %>
+      <%= form_with url: unlock_map_path(@map.slug),
+          method: :post,
+          class: "space-y-4",
+          html: {
+            toolname: "unlock_map",
+            tooldescription: "Unlock this protected map for editing in the current browser session using its Map Edit Key."
+          } do |f| %>
         <div>
           <%= f.label :edit_secret, "Map Key", class: "block text-xs font-semibold text-[#2B2721] mb-1.5" %>
           <%= f.password_field :edit_secret,
               required: true,
               autocomplete: "off",
               placeholder: "Enter map key...",
+              toolparamdescription: "The Map Edit Key required to unlock editing on this map.",
               class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 py-2 text-sm font-mono text-[#151A1E] focus:border-[#151A1E] outline-none" %>
         </div>
         <div class="flex items-center justify-end gap-2">
