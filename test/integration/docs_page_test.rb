@@ -3,20 +3,22 @@
 require "test_helper"
 
 class DocsPageTest < ActionDispatch::IntegrationTest
-  test "renders /docs with Remote MCP and WebMCP guides and examples" do
+  test "renders /docs with TL;DR MCP setup, example prompt, and example map link" do
     get docs_path
     assert_response :success
 
     assert_includes response.body, "http://www.example.com/mcp"
-    assert_includes response.body, "Remote MCP"
-    assert_includes response.body, "Browser WebMCP"
-    assert_includes response.body, "curl -X POST"
-    assert_includes response.body, "unlock_map"
-    assert_includes response.body, "document.modelContext"
+    assert_includes response.body, "Add custom MCP server"
+    assert_includes response.body, "No authentication"
+    assert_includes response.body, "San Francisco Weekend Guide"
+    assert_select 'a[href="/example"]'
 
-    %w[create_map get_map update_map add_markers update_marker delete_marker search_places get_current_map focus_marker].each do |tool_name|
+    %w[create_map get_map update_map add_markers update_marker delete_marker search_places].each do |tool_name|
       assert_includes response.body, tool_name
     end
+
+    assert_not_includes response.body, "document.modelContext"
+    assert_not_includes response.body, "focus_marker"
   end
 
   test "homepage does not link to /docs yet" do
