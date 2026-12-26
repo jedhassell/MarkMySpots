@@ -49,9 +49,11 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-5 sm:gap-8 lg:gap-x-10 lg:gap-y-6 items-start">
       <!-- Headline (Top on mobile, top-left on desktop) -->
       <div class="lg:col-span-6 lg:col-start-1 lg:row-start-1 lg:self-start space-y-4">
-        <div class="hidden lg:block font-mono-label text-[0.72rem] uppercase tracking-[0.12em] text-[#6B6456]">
-          Zero accounts · Instant sharing · Rich media pins
-        </div>
+        <%= link_to docs_path, class: "group inline-flex items-center gap-2 rounded-full bg-[#FCFBF7] hover:bg-white border border-[#CFC6B4] px-3 py-1 text-xs transition max-w-full" do %>
+          <span class="font-mono-label text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-[#C2412D] text-white font-semibold shrink-0">New</span>
+          <span class="text-[#2B2721] font-medium truncate">Create maps with ChatGPT, Gemini, or Claude via MCP</span>
+          <span class="text-[#C2412D] font-semibold group-hover:translate-x-0.5 transition shrink-0">→</span>
+        <% end %>
 
         <h1 class="font-editorial mms-hero-h1 text-[#151A1E]">
           Curate and share your favorite places.
@@ -94,9 +96,6 @@
                   autocomplete: "new-password",
                   placeholder: "Optional",
                   class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 py-2 text-base sm:text-sm font-mono text-[#151A1E] placeholder:font-sans placeholder:text-sm placeholder:text-[#9A9282] focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
-              <p class="text-xs text-[#645D50] leading-relaxed">
-                Only people with key can edit. Leave blank to allow anyone to edit.
-              </p>
 
               <div class="pt-2 border-t border-[#E3DCCD] space-y-2">
                 <%= f.label :creator_email, "Email", class: "block text-[0.78rem] font-semibold tracking-[0.02em] text-[#2B2721]" %>
@@ -104,16 +103,11 @@
                     autocomplete: "email",
                     placeholder: "Optional",
                     class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 py-2 text-base sm:text-sm text-[#151A1E] placeholder:text-[#9A9282] focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
-                <p class="text-xs text-[#645D50] leading-relaxed">
-                  Used only for changing key settings later.
-                  <br>
-                  * This will most likely go to your spam folder.
-                </p>
               </div>
             </div>
 
             <div class="pt-0.5 sm:pt-1">
-              <%= f.submit "Create Map & Start Pinning",
+              <%= f.submit "Create Map",
                   data: { turbo_submits_with: "Creating map..." },
                   class: "w-full rounded-md bg-[#C2412D] hover:bg-[#A53422] text-white font-semibold py-3 px-5 text-sm transition cursor-pointer" %>
             </div>
@@ -128,13 +122,6 @@
         </p>
 
         <div class="flex flex-wrap items-center gap-4 sm:gap-5 pt-1">
-          <% if @example_map.present? %>
-            <%= link_to map_path(@example_map.slug), class: "inline-flex items-center gap-2 px-5 py-3 rounded-md text-sm font-semibold text-[#FCFBF7] bg-[#151A1E] hover:bg-[#273038] transition" do %>
-              <svg class="w-4 h-4 text-[#C2412D]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
-              View Live Example Map
-            <% end %>
-          <% end %>
-
           <div class="font-mono-label flex items-center gap-3 text-[0.78rem] text-[#6B6456]">
             <span class="inline-flex items-center gap-1.5">
               <strong class="text-[#151A1E] font-semibold"><%= number_with_delimiter(@total_maps) %></strong> maps
@@ -145,16 +132,6 @@
             </span>
           </div>
         </div>
-
-        <%= link_to docs_path, class: "group max-w-xl flex items-center justify-between gap-3 rounded-md bg-[#FCFBF7] hover:bg-[#F5F1E8] border border-[#CFC6B4] px-3.5 py-2.5 text-xs sm:text-sm transition" do %>
-          <span class="flex items-center gap-2.5 min-w-0">
-            <span class="font-mono-label text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#C2412D] text-white font-semibold shrink-0">New</span>
-            <span class="text-[#4A453B] leading-snug">
-              <strong class="font-semibold text-[#151A1E]">Create maps with your own AI agent:</strong> connect ChatGPT, Gemini, or Claude via MCP.
-            </span>
-          </span>
-          <span class="font-semibold text-[#C2412D] group-hover:text-[#A53422] shrink-0 whitespace-nowrap">Setup →</span>
-        <% end %>
       </div>
     </div>
 
@@ -170,17 +147,19 @@
 
       <div class="p-5 sm:p-7">
         <div class="font-mono-label text-xs font-semibold tracking-widest text-[#C2412D] mb-2.5 sm:mb-3">02</div>
-        <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">Rich Notes &amp; Photos</h3>
+        <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">Map Edit Key</h3>
         <p class="text-sm text-[#544E43] mt-1.5 leading-relaxed">
-          Add formatted notes, tips, links, and multi-photo galleries to every spot, with a clean full-screen lightbox for viewing images.
+          Only people with key can edit. Leave blank to allow anyone to edit.
         </p>
       </div>
 
       <div class="p-5 sm:p-7">
         <div class="font-mono-label text-xs font-semibold tracking-widest text-[#C2412D] mb-2.5 sm:mb-3">03</div>
-        <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">Search, Drop &amp; Drag Pins</h3>
+        <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">Email</h3>
         <p class="text-sm text-[#544E43] mt-1.5 leading-relaxed">
-          Search for places near your current view, double-click to drop a pin, drag to fine-tune, color-code your spots, and switch map styles anytime.
+          Used only for changing key settings later.
+          <br>
+          * This will most likely go to your spam folder.
         </p>
       </div>
     </section>
