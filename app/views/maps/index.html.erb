@@ -90,14 +90,16 @@
                   class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 sm:px-4 py-2.5 text-base sm:text-sm text-[#151A1E] placeholder:text-[#9A9282] focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
             </div>
 
-            <div class="rounded-md bg-[#F5F1E8] p-3.5 sm:p-4 border border-[#DCD4C3] space-y-2">
-              <%= f.label :edit_secret, "Map Edit Key", class: "block text-[0.78rem] font-semibold tracking-[0.02em] text-[#2B2721]" %>
-              <%= f.password_field :edit_secret,
-                  autocomplete: "new-password",
-                  placeholder: "Optional",
-                  class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 py-2 text-base sm:text-sm font-mono text-[#151A1E] placeholder:font-sans placeholder:text-sm placeholder:text-[#9A9282] focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
+            <div class="rounded-md bg-[#F5F1E8] p-3.5 sm:p-4 border border-[#DCD4C3] space-y-3">
+              <div class="space-y-1.5">
+                <%= f.label :edit_secret, "Map Edit Key", class: "block text-[0.78rem] font-semibold tracking-[0.02em] text-[#2B2721]" %>
+                <%= f.password_field :edit_secret,
+                    autocomplete: "new-password",
+                    placeholder: "Optional",
+                    class: "w-full rounded-md border border-[#CFC6B4] bg-white px-3.5 py-2 text-base sm:text-sm font-mono text-[#151A1E] placeholder:font-sans placeholder:text-sm placeholder:text-[#9A9282] focus:border-[#151A1E] focus:ring-3 focus:ring-[#151A1E]/10 outline-none transition" %>
+              </div>
 
-              <div class="pt-2 border-t border-[#E3DCCD] space-y-2">
+              <div class="space-y-1.5">
                 <%= f.label :creator_email, "Email", class: "block text-[0.78rem] font-semibold tracking-[0.02em] text-[#2B2721]" %>
                 <%= f.email_field :creator_email,
                     autocomplete: "email",
@@ -139,27 +141,28 @@
     <section class="mt-10 sm:mt-16 grid md:grid-cols-3 bg-[#FCFBF7] border-y border-[#CFC6B4] divide-y md:divide-y-0 md:divide-x divide-[#E3DCCD]">
       <div class="p-5 sm:p-7">
         <div class="font-mono-label text-xs font-semibold tracking-widest text-[#C2412D] mb-2.5 sm:mb-3">01</div>
-        <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">Shareable Map Key</h3>
+        <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">Map Edit Key</h3>
         <p class="text-sm text-[#544E43] mt-1.5 leading-relaxed">
-          Anyone with the link can explore your map. Set a Map Key to keep editing private, or share a one-click edit link with friends. No accounts needed.
+          Anyone with the link can view your map. Add an optional Map Edit Key to restrict editing, or leave it blank so anyone can add spots.
         </p>
       </div>
 
       <div class="p-5 sm:p-7">
         <div class="font-mono-label text-xs font-semibold tracking-widest text-[#C2412D] mb-2.5 sm:mb-3">02</div>
-        <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">Map Edit Key</h3>
+        <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">Email</h3>
         <p class="text-sm text-[#544E43] mt-1.5 leading-relaxed">
-          Only people with key can edit. Leave blank to allow anyone to edit.
+          Add an optional email to receive your map link and a private link to manage your key. Used only for changing key settings later.
+          <br>
+          * This will most likely go to your spam folder.
         </p>
       </div>
 
       <div class="p-5 sm:p-7">
         <div class="font-mono-label text-xs font-semibold tracking-widest text-[#C2412D] mb-2.5 sm:mb-3">03</div>
-        <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">Email</h3>
+        <h3 class="font-editorial mms-feature-h3 leading-snug text-[#151A1E]">AI / MCP</h3>
         <p class="text-sm text-[#544E43] mt-1.5 leading-relaxed">
-          Used only for changing key settings later.
-          <br>
-          * This will most likely go to your spam folder.
+          Connect Mark My Spots to ChatGPT, Gemini, or Claude via MCP to create and update maps right from AI chat—no install required.
+          <%= link_to "Setup →", docs_path, class: "font-semibold text-[#C2412D] hover:text-[#A53422] whitespace-nowrap" %>
         </p>
       </div>
     </section>
