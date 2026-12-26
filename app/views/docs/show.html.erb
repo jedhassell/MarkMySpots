@@ -47,7 +47,7 @@
         ChatGPT · Gemini · Claude · No install required
       </div>
       <h1 class="font-editorial mms-hero-h1 text-[#151A1E]">
-        Create maps right from <span class="mms-accent-underline">AI chat.</span>
+        Use AI to create maps
       </h1>
       <p class="text-[0.98rem] text-[#4A453B] leading-relaxed">
         Add the Mark My Spots MCP URL once in ChatGPT (or Gemini / Claude), then ask it to build a shareable interactive map from any prompt.
@@ -156,18 +156,13 @@
       <ul class="text-sm text-[#544E43] space-y-1.5 list-disc pl-5 leading-relaxed">
         <li><strong>No account or Map Edit Key required:</strong> open maps can be edited freely. Protected maps ask for your <code>edit_secret</code> before changes are saved, and keys are never echoed back.</li>
         <li><strong>Automatic geocoding:</strong> pass exact coordinates or just street addresses — Mark My Spots geocodes up to <%= McpServer::MAX_GEOCODES_PER_CALL %> addresses per call (up to <%= McpServer::MAX_MARKERS_PER_CALL %> spots per batch).</li>
-        <li><strong>Private by default:</strong> AI-created maps stay unlisted from the public sitemap (<code>in_sitemap: false</code>).</li>
       </ul>
     </section>
 
-    <!-- Collapsed developer details -->
-    <details class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] group">
-      <summary class="px-5 py-4 cursor-pointer select-none flex items-center justify-between gap-2 text-sm font-semibold text-[#151A1E] hover:text-[#C2412D] transition">
-        <span>For developers: JSON config &amp; available MCP tools</span>
-        <span class="font-mono-label text-xs text-[#6B6456] group-open:hidden">Show</span>
-        <span class="font-mono-label text-xs text-[#6B6456] hidden group-open:inline">Hide</span>
-      </summary>
-      <div class="px-5 pb-5 pt-2 border-t border-[#E3DCCD] space-y-5">
+    <!-- MCP Details -->
+    <section class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-5 sm:p-6 space-y-5">
+      <h2 class="font-editorial mms-feature-h3 text-[#151A1E]">MCP details</h2>
+      <div class="space-y-5 border-t border-[#E3DCCD] pt-4">
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
             <div class="font-mono-label text-[11px] uppercase tracking-wider text-[#6B6456]">mcpServers JSON config</div>
@@ -193,6 +188,6 @@
           </ul>
         </div>
       </div>
-    </details>
+    </section>
   </main>
 </div>
