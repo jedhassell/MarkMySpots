@@ -5,39 +5,7 @@ require "zlib"
 require "test_helper"
 
 class McpPhotoLoaderTest < ActiveSupport::TestCase
-  test "public_ip? blocks private, loopback, metadata, CGNAT, and IPv6-mapped local addresses" do
-    blocked = %w[
-      0.0.0.0
-      10.0.0.5
-      100.64.0.1
-      127.0.0.1
-      169.254.169.254
-      172.16.1.1
-      192.168.1.200
-      ::1
-      fc00::1
-      fe80::1
-      ::ffff:192.168.1.1
-      ::ffff:127.0.0.1
-      not-an-ip
-    ]
-    blocked.each do |ip|
-      assert_not McpPhotoLoader.public_ip?(ip), "Expected #{ip} to be blocked"
-    end
-
-    assert McpPhotoLoader.public_ip?("93.184.216.34")
-    assert McpPhotoLoader.public_ip?("2606:2800:220:1:248:1893:25c8:1946")
-  end
-
-  test "fetch_url rejects unsafe schemes, credentials, non-standard ports, and private IPs" do
-    assert_match(/http\/https/i, McpPhotoLoader.fetch_url("file:///etc/passwd")[:error])
-    assert_match(/credentials/i, McpPhotoLoader.fetch_url("https://user:pass@example.com/a.png")[:error])
-    assert_match(/80 and 443/i, McpPhotoLoader.fetch_url("https://example.com:8080/a.png")[:error])
-    assert_match(/blocked/i, McpPhotoLoader.fetch_url("http://192.168.1.1/a.png")[:error])
-    assert_match(/blocked/i, McpPhotoLoader.fetch_url("http://127.0.0.1/a.png")[:error])
-  end
-
-  test "decode_base64 accepts raw PNG and data URI, rejects non-image and invalid base64" do
+  test "decode_base64 accepts raw PNG and data URI, rejects non-image, blank, non-hash, and invalid base64" do
     png_bytes = minimal_png
     raw_b64 = Base64.strict_encode64(png_bytes)
 
@@ -53,6 +21,48 @@ class McpPhotoLoaderTest < ActiveSupport::TestCase
     html_b64 = Base64.strict_encode64("<html><body>#{'a' * 100}</body></html>")
     assert_match(/unsupported/i, McpPhotoLoader.decode_base64({ "data" => html_b64 })[:error])
     assert_match(/invalid base64/i, McpPhotoLoader.decode_base64({ "data" => "!!!not-base64!!!" })[:error])
+    assert_match(/blank/i, McpPhotoLoader.decode_base64({ "data" => "   " })[:error])
+    assert_match(/object/i, McpPhotoLoader.decode_base64("not-a-hash")[:error])
+  end
+
+  test "decode_base64 scales down oversized opaque image to max 1600px JPEG" do
+    large_jpg = Vips::Image.black(2400, 1200, bands: 3).write_to_buffer(".jpg", Q: 90).b
+    result = McpPhotoLoader.decode_base64({
+      "data" => Base64.strict_encode64(large_jpg),
+      "filename" => "panorama.jpeg"
+    })
+
+    assert_equal "image/jpeg", result[:content_type]
+    assert_equal "panorama.jpg", result[:filename]
+    resized = Vips::Image.new_from_buffer(result[:bytes], "")
+    assert_equal 1600, resized.width
+    assert_equal 800, resized.height
+  end
+
+  test "decode_base64 scales down oversized transparent PNG to max 1600px WebP" do
+    large_png = Vips::Image.black(2000, 1000, bands: 4).write_to_buffer(".png").b
+    result = McpPhotoLoader.decode_base64({
+      "data" => Base64.strict_encode64(large_png),
+      "filename" => "overlay.png"
+    })
+
+    assert_equal "image/webp", result[:content_type]
+    assert_equal "overlay.webp", result[:filename]
+    resized = Vips::Image.new_from_buffer(result[:bytes], "")
+    assert_equal 1600, resized.width
+    assert_equal 800, resized.height
+  end
+
+  test "decode_base64 leaves GIF untouched without re-encoding" do
+    gif_bytes = "GIF89a".b + ("\x00".b * 64)
+    result = McpPhotoLoader.decode_base64({
+      "data" => Base64.strict_encode64(gif_bytes),
+      "filename" => "animated.gif"
+    })
+
+    assert_equal "image/gif", result[:content_type]
+    assert_equal "animated.gif", result[:filename]
+    assert_equal gif_bytes, result[:bytes]
   end
 
   private

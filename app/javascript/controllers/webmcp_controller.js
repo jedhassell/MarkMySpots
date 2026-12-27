@@ -4,13 +4,6 @@ const BASEMAPS = ["voyager", "light", "dark", "satellite", "osm"]
 const COLORS = ["coral", "indigo", "emerald", "amber", "sky", "violet", "teal", "slate"]
 const ICONS = ["pin", "utensils", "coffee", "camera", "bed", "tree", "star", "bag"]
 
-const PHOTO_URLS_SCHEMA = {
-  type: "array",
-  maxItems: 5,
-  items: { type: "string" },
-  description: "Preferred: public http/https URLs to PNG, JPEG, WebP, or GIF images (downloaded server-side, max 10 MB each, max 5 total photos per marker)."
-}
-
 const PHOTOS_BASE64_SCHEMA = {
   type: "array",
   maxItems: 5,
@@ -18,11 +11,11 @@ const PHOTOS_BASE64_SCHEMA = {
     type: "object",
     required: ["data"],
     properties: {
-      data: { type: "string", description: "Base64-encoded PNG, JPEG, WebP, or GIF image (or data URI). Max 5 MB decoded." },
+      data: { type: "string", description: "Base64-encoded PNG, JPEG, WebP, or GIF image (or data URI). Resize large photos to web size (max 1600px longest side, JPEG/WebP ~80% quality) before encoding. Max 5 MB decoded; oversized images are auto-scaled server-side." },
       filename: { type: "string", description: "Optional filename hint." }
     }
   },
-  description: "Fallback when no public URL is available (prefer photo_urls). Max 5 total photos per marker."
+  description: "Upload up to 5 base64-encoded images per marker (PNG, JPEG, WebP, or GIF; max 5 MB decoded each). Resize large photos to <=1600px JPEG/WebP before uploading."
 }
 
 const MARKER_ITEM_SCHEMA = {
@@ -36,7 +29,6 @@ const MARKER_ITEM_SCHEMA = {
     notes: { type: "string", description: "Plain text notes or tips for this spot." },
     color: { type: "string", enum: COLORS, description: "Pin color (default: coral)." },
     icon: { type: "string", enum: ICONS, description: "Pin icon (default: pin)." },
-    photo_urls: PHOTO_URLS_SCHEMA,
     photos_base64: PHOTOS_BASE64_SCHEMA
   }
 }
@@ -266,7 +258,6 @@ export default class extends Controller {
             notes: { type: "string" },
             color: { type: "string", enum: COLORS },
             icon: { type: "string", enum: ICONS },
-            photo_urls: PHOTO_URLS_SCHEMA,
             photos_base64: PHOTOS_BASE64_SCHEMA
           }
         },

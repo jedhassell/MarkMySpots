@@ -17,7 +17,6 @@ class McpServer
   MAX_MARKERS_PER_CALL = 50
   MAX_GEOCODES_PER_CALL = 15
   MAX_PHOTOS_PER_MARKER = 5
-  MAX_REMOTE_PHOTOS_PER_CALL = 15
   REQUEST_TIME_BUDGET_SECONDS = 20.0
 
   SERVER_INFO = {
@@ -26,7 +25,7 @@ class McpServer
     version: "1.0.0"
   }.freeze
 
-  INSTRUCTIONS = "Create and manage interactive maps and pinned spots on Mark My Spots (no account required). Use create_map (which can also accept initial markers) or add_markers to pin places, and always include the returned map URL in your reply. Always include latitude and longitude for every marker directly — only call search_places when coordinates are genuinely unknown. Prefer photo_urls over photos_base64 when attaching photos."
+  INSTRUCTIONS = "Create and manage interactive maps and pinned spots on Mark My Spots (no account required). Use create_map (which can also accept initial markers) or add_markers to pin places, and always include the returned map URL in your reply. Always include latitude and longitude for every marker directly — only call search_places when coordinates are genuinely unknown. To attach photos, upload them with photos_base64 (download any remote images client-side first and resize large photos to web size, e.g. max 1600px on the longest side as JPEG/WebP ~80% quality)."
 
   PHOTOS_BASE64_SCHEMA = {
     type: "array",
@@ -35,18 +34,11 @@ class McpServer
       type: "object",
       required: %w[data],
       properties: {
-        data: { type: "string", description: "Base64-encoded PNG, JPEG, WebP, or GIF image (or data URI). Max 5 MB decoded." },
+        data: { type: "string", description: "Base64-encoded PNG, JPEG, WebP, or GIF image (or data URI). Resize large photos to web size (max 1600px longest side, JPEG/WebP ~80% quality) before encoding. Max 5 MB decoded; oversized images are auto-scaled server-side." },
         filename: { type: "string", description: "Optional filename hint." }
       }
     },
-    description: "Fallback when no public URL is available (prefer photo_urls). Max 5 total photos per marker."
-  }.freeze
-
-  PHOTO_URLS_SCHEMA = {
-    type: "array",
-    maxItems: MAX_PHOTOS_PER_MARKER,
-    items: { type: "string" },
-    description: "Preferred: public http/https URLs to PNG, JPEG, WebP, or GIF images (downloaded server-side, max 10 MB each, max 5 total photos per marker)."
+    description: "Upload up to 5 base64-encoded images per marker (PNG, JPEG, WebP, or GIF; max 5 MB decoded each). Resize large photos to <=1600px JPEG/WebP before uploading."
   }.freeze
 
   MARKER_ITEM_SCHEMA = {
@@ -60,7 +52,6 @@ class McpServer
       notes: { type: "string", description: "Plain text notes or tips for this spot." },
       color: { type: "string", enum: Marker::COLORS.keys, description: "Pin color (default: coral)." },
       icon: { type: "string", enum: Marker::ICONS.keys, description: "Pin icon (default: pin)." },
-      photo_urls: PHOTO_URLS_SCHEMA,
       photos_base64: PHOTOS_BASE64_SCHEMA
     }
   }.freeze
@@ -190,7 +181,6 @@ class McpServer
           notes: { type: "string" },
           color: { type: "string", enum: Marker::COLORS.keys },
           icon: { type: "string", enum: Marker::ICONS.keys },
-          photo_urls: PHOTO_URLS_SCHEMA,
           photos_base64: PHOTOS_BASE64_SCHEMA
         }
       },
@@ -451,9 +441,8 @@ class McpServer
     attrs[:content] = format_notes_html(args["notes"]) if args.key?("notes")
 
     photo_warnings = []
-    if args.key?("photo_urls") || args.key?("photos_base64")
-      remote_budget = { remaining: MAX_REMOTE_PHOTOS_PER_CALL }
-      photo_result = resolve_marker_photos(args, title: attrs[:title].presence || marker.title, remote_budget: remote_budget, deadline: new_deadline)
+    if args.key?("photos_base64")
+      photo_result = resolve_marker_photos(args, title: attrs[:title].presence || marker.title)
       photo_warnings = photo_result[:warnings]
       if attrs.empty? && photo_result[:files].empty? && photo_warnings.any?
         return tool_error(photo_warnings.join("; "))
@@ -522,7 +511,6 @@ class McpServer
     viewport = initial_viewport(map, near)
     deadline = new_deadline
     geocodes_used = 0
-    remote_budget = { remaining: MAX_REMOTE_PHOTOS_PER_CALL }
     created = []
     failed = []
     photo_warnings = []
@@ -588,8 +576,8 @@ class McpServer
       )
 
       if marker.save
-        if item.key?("photo_urls") || item.key?("photos_base64")
-          photo_result = resolve_marker_photos(item, title: title, remote_budget: remote_budget, deadline: deadline)
+        if item.key?("photos_base64")
+          photo_result = resolve_marker_photos(item, title: title)
           attach_marker_photos(marker, photo_result[:files])
           photo_warnings.concat(photo_result[:warnings])
         end
@@ -603,41 +591,11 @@ class McpServer
     { created: created, failed: failed, photo_warnings: photo_warnings }
   end
 
-  def resolve_marker_photos(item, title:, remote_budget:, deadline: nil)
+  def resolve_marker_photos(item, title:)
     files = []
     warnings = []
     fallback_base = title.to_s.parameterize.presence || "photo"
 
-    # Prefer remote URLs first
-    Array(item["photo_urls"]).each do |raw_url|
-      url = raw_url.to_s.strip
-      next if url.blank?
-
-      if files.size >= MAX_PHOTOS_PER_MARKER
-        warnings << "#{title}: skipped extra photo (max #{MAX_PHOTOS_PER_MARKER} per marker)"
-        break
-      end
-
-      if deadline && budget_exceeded?(deadline)
-        warnings << "#{title}: skipped remote photo download (request time budget reached)"
-        break
-      end
-
-      if remote_budget[:remaining] <= 0
-        warnings << "#{title}: remote photo limit (#{MAX_REMOTE_PHOTOS_PER_CALL} per call) reached"
-        break
-      end
-
-      remote_budget[:remaining] -= 1
-      loaded = @photo_loader.fetch_url(url)
-      if loaded && loaded[:bytes] && loaded[:content_type]
-        files << loaded
-      else
-        warnings << "#{title}: remote photo failed (#{loaded&.dig(:error) || 'unknown error'})"
-      end
-    end
-
-    # Fallback to base64 photos for remaining slots
     Array(item["photos_base64"]).each_with_index do |entry, idx|
       if files.size >= MAX_PHOTOS_PER_MARKER
         warnings << "#{title}: skipped extra photo (max #{MAX_PHOTOS_PER_MARKER} per marker)"

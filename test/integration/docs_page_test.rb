@@ -13,8 +13,9 @@ class DocsPageTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "No authentication"
     assert_includes response.body, "San Francisco Weekend Guide"
     assert_includes response.body, "MCP details"
-    assert_includes response.body, "photo_urls"
+    assert_not_includes response.body, "photo_urls"
     assert_includes response.body, "photos_base64"
+    assert_includes response.body, "1600px"
     assert_select 'a[href="/example"]'
     assert_select "details", count: 0
 

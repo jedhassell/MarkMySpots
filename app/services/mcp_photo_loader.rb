@@ -1,22 +1,17 @@
 # frozen_string_literal: true
 
 require "base64"
-require "ipaddr"
-require "net/http"
-require "resolv"
-require "uri"
+require "vips"
 
 module McpPhotoLoader
   extend self
 
-  class TooLargeError < StandardError; end
-
   MIN_PHOTO_BYTES = 64
-  MAX_REMOTE_BYTES = 10.megabytes
   MAX_BASE64_BYTES = 5.megabytes
-  MAX_REDIRECTS = 3
-  ALLOWED_PORTS = [ 80, 443 ].freeze
-  USER_AGENT = "MarkMySpots/2.0 (MCP Photo Fetcher)"
+  MAX_IMAGE_DIMENSION = 1600
+  REENCODE_THRESHOLD_BYTES = 500.kilobytes
+  JPEG_QUALITY = 82
+  WEBP_QUALITY = 82
 
   ALLOWED_EXT_BY_CONTENT_TYPE = {
     "image/jpeg" => "jpg",
@@ -24,118 +19,6 @@ module McpPhotoLoader
     "image/webp" => "webp",
     "image/gif" => "gif"
   }.freeze
-
-  BLOCKED_IP_RANGES = [
-    "0.0.0.0/8",
-    "10.0.0.0/8",
-    "100.64.0.0/10",
-    "127.0.0.0/8",
-    "169.254.0.0/16",
-    "172.16.0.0/12",
-    "192.0.0.0/24",
-    "192.168.0.0/16",
-    "198.18.0.0/15",
-    "224.0.0.0/4",
-    "240.0.0.0/4",
-    "::/128",
-    "::1/128",
-    "fc00::/7",
-    "fe80::/10",
-    "ff00::/8"
-  ].map { |cidr| IPAddr.new(cidr) }.freeze
-
-  def public_ip?(ip_str)
-    addr = IPAddr.new(ip_str.to_s.strip)
-    addr = addr.native if addr.ipv4_mapped?
-    BLOCKED_IP_RANGES.none? { |range| range.include?(addr) }
-  rescue IPAddr::InvalidAddressError
-    false
-  end
-
-  def resolve_public_ip(host)
-    cleaned = host.to_s.strip.delete_prefix("[").delete_suffix("]")
-    return nil if cleaned.blank?
-
-    if literal_ip?(cleaned)
-      return public_ip?(cleaned) ? cleaned : nil
-    end
-
-    addresses = Resolv.getaddresses(cleaned)
-    return nil if addresses.empty?
-    return nil unless addresses.all? { |addr| public_ip?(addr) }
-
-    addresses.first
-  rescue Resolv::ResolvError, StandardError
-    nil
-  end
-
-  def fetch_url(raw_url, redirects_left: MAX_REDIRECTS)
-    clean_url = raw_url.to_s.split("#", 2).first.to_s.strip
-    uri = URI.parse(clean_url)
-    return { error: "Only http/https image URLs are allowed" } unless uri.is_a?(URI::HTTP) || uri.is_a?(URI::HTTPS)
-    return { error: "Image URL must not include credentials" } if uri.user.present? || uri.password.present?
-    return { error: "Image URL host is missing" } if uri.host.blank?
-    return { error: "Only ports 80 and 443 are allowed" } unless ALLOWED_PORTS.include?(uri.port)
-
-    resolved_ip = resolve_public_ip(uri.host)
-    return { error: "Blocked or unresolvable host" } unless resolved_ip
-
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.ipaddr = resolved_ip
-    http.use_ssl = uri.scheme == "https"
-    http.open_timeout = 4
-    http.read_timeout = 8
-
-    req = Net::HTTP::Get.new(uri.request_uri)
-    req["User-Agent"] = USER_AGENT
-    req["Accept"] = "image/jpeg,image/png,image/webp,image/gif,*/*;q=0.8"
-
-    redirect_target = nil
-    error = nil
-    bytes = String.new(encoding: Encoding::BINARY)
-
-    http.request(req) do |res|
-      case res
-      when Net::HTTPRedirection
-        if redirects_left <= 0 || res["location"].blank?
-          error = "Too many redirects"
-        else
-          redirect_target = URI.join(uri, res["location"]).to_s
-        end
-      when Net::HTTPSuccess
-        content_length = res["content-length"].to_i if res["content-length"].present?
-        if content_length && content_length > MAX_REMOTE_BYTES
-          error = "Image exceeds #{MAX_REMOTE_BYTES / 1.megabyte} MB limit"
-        else
-          res.read_body do |chunk|
-            bytes << chunk.b
-            raise TooLargeError if bytes.bytesize > MAX_REMOTE_BYTES
-          end
-        end
-      else
-        error = "HTTP #{res.code}"
-      end
-    end
-
-    return fetch_url(redirect_target, redirects_left: redirects_left - 1) if redirect_target
-    return { error: error } if error
-
-    ctype = detect_image_type(bytes)
-    return { error: "Unsupported image format or invalid size" } unless ctype
-
-    raw_name = File.basename(uri.path.to_s)
-    {
-      bytes: bytes,
-      content_type: ctype,
-      filename: safe_filename(raw_name.presence || "photo", ctype)
-    }
-  rescue TooLargeError
-    { error: "Image exceeds #{MAX_REMOTE_BYTES / 1.megabyte} MB limit" }
-  rescue URI::InvalidURIError
-    { error: "Invalid image URL" }
-  rescue StandardError => e
-    { error: e.message }
-  end
 
   def decode_base64(entry, fallback_name: "photo")
     return { error: "Base64 photo entry must be an object" } unless entry.is_a?(Hash)
@@ -152,6 +35,8 @@ module McpPhotoLoader
 
     ctype = detect_image_type(bytes)
     return { error: "Unsupported image format or invalid size" } unless ctype
+
+    bytes, ctype = optimize_for_web(bytes, ctype)
 
     {
       bytes: bytes,
@@ -184,12 +69,34 @@ module McpPhotoLoader
     "#{base}.#{ext}"
   end
 
-  private
+  def optimize_for_web(bytes, content_type)
+    return [ bytes, content_type ] if content_type == "image/gif"
 
-  def literal_ip?(host)
-    IPAddr.new(host)
-    true
-  rescue IPAddr::InvalidAddressError
-    false
+    image = Vips::Image.new_from_buffer(bytes, "")
+    needs_resize = image.width > MAX_IMAGE_DIMENSION || image.height > MAX_IMAGE_DIMENSION
+    needs_compress = bytes.bytesize > REENCODE_THRESHOLD_BYTES
+    return [ bytes, content_type ] unless needs_resize || needs_compress
+
+    image = image.autorot
+    if image.width > MAX_IMAGE_DIMENSION || image.height > MAX_IMAGE_DIMENSION
+      needs_resize = true
+      scale = MAX_IMAGE_DIMENSION.to_f / [ image.width, image.height ].max
+      image = image.resize(scale)
+    end
+
+    if content_type == "image/webp" || (content_type == "image/png" && image.has_alpha?)
+      optimized = image.write_to_buffer(".webp", Q: WEBP_QUALITY, strip: true).b
+      new_type = "image/webp"
+    else
+      optimized = image.write_to_buffer(".jpg", Q: JPEG_QUALITY, strip: true).b
+      new_type = "image/jpeg"
+    end
+
+    return [ bytes, content_type ] if !needs_resize && optimized.bytesize >= bytes.bytesize
+
+    [ optimized, new_type ]
+  rescue Vips::Error, StandardError => e
+    Rails.logger.warn("MCP photo optimization skipped: #{e.message}")
+    [ bytes, content_type ]
   end
 end
