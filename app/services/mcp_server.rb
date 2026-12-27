@@ -26,7 +26,7 @@ class McpServer
     version: "1.0.0"
   }.freeze
 
-  INSTRUCTIONS = "Create and manage interactive maps and pinned spots on Mark My Spots (no account required). Use create_map (which can also accept initial markers) or add_markers to pin places, and always include the returned map URL in your reply. Always pass latitude and longitude directly whenever you know them — omitting coordinates triggers slower fallback geocoding that may hit time limits on large batches. Prefer photo_urls over photos_base64 when attaching photos."
+  INSTRUCTIONS = "Create and manage interactive maps and pinned spots on Mark My Spots (no account required). Use create_map (which can also accept initial markers) or add_markers to pin places, and always include the returned map URL in your reply. Always include latitude and longitude for every marker directly — only call search_places when coordinates are genuinely unknown. Prefer photo_urls over photos_base64 when attaching photos."
 
   PHOTOS_BASE64_SCHEMA = {
     type: "array",
@@ -51,12 +51,12 @@ class McpServer
 
   MARKER_ITEM_SCHEMA = {
     type: "object",
-    required: %w[title],
+    required: %w[title latitude longitude],
     properties: {
       title: { type: "string", maxLength: 150, description: "Spot name." },
-      address: { type: "string", maxLength: 255, description: "Street address or neighborhood/city. Also used for fallback geocoding if latitude/longitude are omitted." },
-      latitude: { type: "number", minimum: -90, maximum: 90, description: "Latitude (-90 to 90). Strongly recommended — always provide when known to avoid slow server-side geocoding." },
-      longitude: { type: "number", minimum: -180, maximum: 180, description: "Longitude (-180 to 180). Strongly recommended — always provide when known to avoid slow server-side geocoding." },
+      address: { type: "string", maxLength: 255, description: "Street address or neighborhood/city." },
+      latitude: { type: "number", minimum: -90, maximum: 90, description: "Latitude (-90 to 90). Required for fast, accurate pinning." },
+      longitude: { type: "number", minimum: -180, maximum: 180, description: "Longitude (-180 to 180). Required for fast, accurate pinning." },
       notes: { type: "string", description: "Plain text notes or tips for this spot." },
       color: { type: "string", enum: Marker::COLORS.keys, description: "Pin color (default: coral)." },
       icon: { type: "string", enum: Marker::ICONS.keys, description: "Pin icon (default: pin)." },
@@ -149,7 +149,7 @@ class McpServer
     {
       name: "add_markers",
       title: "Add Markers",
-      description: "Add 1 to 50 markers to an existing map. Missing coordinates are geocoded server-side (up to 15 geocodes per call).",
+      description: "Add 1 to 50 markers to an existing map. Include latitude and longitude for every marker.",
       inputSchema: {
         type: "object",
         required: %w[slug markers],
@@ -696,7 +696,17 @@ class McpServer
   end
 
   def geocode_spot(title, address, viewport, deadline: nil)
-    queries = address.present? ? [ "#{title}, #{address}", address ] : [ title ]
+    cleaned_address = PlaceGeocoder.strip_unit_number(address)
+    queries =
+      if cleaned_address.present?
+        if PlaceGeocoder.street_address_query?(cleaned_address)
+          [ cleaned_address, "#{title}, #{cleaned_address}" ]
+        else
+          [ "#{title}, #{cleaned_address}", cleaned_address ]
+        end
+      else
+        [ title ]
+      end
 
     queries.uniq.each do |q|
       next if q.length < 2

@@ -8,14 +8,29 @@ module PlaceGeocoder
 
   USER_AGENT = "MarkMySpots/2.0 (Rails Collaborative Maps)"
   PHOTON_HOST = "photon.komoot.io"
+  NOMINATIM_HOST = "nominatim.openstreetmap.org"
+  US_CENSUS_HOST = "geocoding.geo.census.gov"
   PHOTON_COOLDOWN_KEY = "place_geocoder:photon_unavailable"
   PHOTON_COOLDOWN_DURATION = 3.minutes
+  NOMINATIM_COOLDOWN_KEY = "place_geocoder:nominatim_unavailable"
+  NOMINATIM_COOLDOWN_DURATION = 30.seconds
   SEARCH_CACHE_TTL = 1.hour
   REVERSE_CACHE_TTL = 6.hours
   MAX_PHOTON_BIAS_ZOOM = 13
+  UNIT_NUMBER_PATTERN = /,?\s+(?:(?:#\s*)|(?:(?:suite|ste|apt|apartment|unit|bldg|building|fl|floor|rm|room)\.?\s+#?))(?:[a-z0-9-]*\d[a-z0-9-]*|[a-z])(?=\s*(?:,|\z))/i
+
+  def strip_unit_number(text)
+    text.to_s.gsub(UNIT_NUMBER_PATTERN, "").gsub(/\s*,\s*,+/, ",").gsub(/\s{2,}/, " ").strip
+  end
+
+  def street_address_query?(text)
+    text.to_s.match?(/\b\d+\s+[A-Za-z]/)
+  end
 
   def search_places(query, viewport: nil, limit: 6)
-    cleaned = query.to_s.strip
+    raw = query.to_s.strip
+    cleaned = strip_unit_number(raw)
+    cleaned = raw if cleaned.length < 2
     return [] if cleaned.length < 2
 
     cache_key = search_cache_key(cleaned, viewport, limit)
@@ -23,7 +38,8 @@ module PlaceGeocoder
     return cached if cached.is_a?(Array) && cached.any?
 
     results = search_photon_scoped(cleaned, viewport)
-    results = search_nominatim(cleaned, viewport) if results.empty?
+    results = search_nominatim(cleaned, viewport) if results.empty? && !nominatim_unavailable?
+    results = search_us_census(cleaned, viewport) if results.empty? && street_address_query?(cleaned)
     final = results.first(limit)
 
     geocode_cache.write(cache_key, final, expires_in: SEARCH_CACHE_TTL) if final.any?
@@ -38,6 +54,7 @@ module PlaceGeocoder
     cache_key = "place_geocoder:reverse:#{lat_f.round(4)}:#{lng_f.round(4)}"
     cached = geocode_cache.read(cache_key)
     return cached if cached.is_a?(String) && cached.present?
+    return "" if nominatim_unavailable?
 
     address = reverse_nominatim(lat_f, lng_f).to_s
     geocode_cache.write(cache_key, address, expires_in: REVERSE_CACHE_TTL) if address.present?
@@ -68,6 +85,14 @@ module PlaceGeocoder
 
   def mark_photon_unavailable!
     geocode_cache.write(PHOTON_COOLDOWN_KEY, true, expires_in: PHOTON_COOLDOWN_DURATION)
+  end
+
+  def nominatim_unavailable?
+    geocode_cache.exist?(NOMINATIM_COOLDOWN_KEY)
+  end
+
+  def mark_nominatim_unavailable!
+    geocode_cache.write(NOMINATIM_COOLDOWN_KEY, true, expires_in: NOMINATIM_COOLDOWN_DURATION)
   end
 
   def search_photon_scoped(query, viewport)
@@ -160,6 +185,38 @@ module PlaceGeocoder
     deduplicate_results(in_view + outside)
   end
 
+  def search_us_census(query, viewport)
+    uri = URI("https://#{US_CENSUS_HOST}/geocoder/locations/onelineaddress")
+    uri.query = URI.encode_www_form(address: query, benchmark: "Public_AR_Current", format: "json")
+
+    data = fetch_json(uri)
+    matches = data.is_a?(Hash) ? data.dig("result", "addressMatches") : nil
+    return [] unless matches.is_a?(Array)
+
+    items = matches.filter_map do |match|
+      coords = match["coordinates"]
+      next unless coords.is_a?(Hash) && coords["y"] && coords["x"]
+
+      lat = coords["y"].to_f.round(6)
+      lng = coords["x"].to_f.round(6)
+      matched_addr = match["matchedAddress"].to_s.strip
+      parts = matched_addr.split(", ")
+      {
+        name: parts.first.presence || query,
+        address: parts.drop(1).join(", ").presence || matched_addr,
+        latitude: lat,
+        longitude: lng,
+        in_view: point_in_bbox?(lat, lng, viewport&.dig(:bbox))
+      }
+    end
+
+    in_view, outside = items.partition { |i| i[:in_view] }
+    if viewport
+      outside = outside.sort_by { |i| haversine_km(viewport[:lat], viewport[:lng], i[:latitude], i[:longitude]) }
+    end
+    deduplicate_results(in_view + outside)
+  end
+
   def haversine_km(lat1, lng1, lat2, lng2)
     rad = Math::PI / 180.0
     dlat = (lat2 - lat1) * rad
@@ -206,6 +263,7 @@ module PlaceGeocoder
 
   def fetch_json(uri)
     is_photon = uri.host == PHOTON_HOST
+    is_nominatim = uri.host == NOMINATIM_HOST
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = uri.scheme == "https"
     http.open_timeout = is_photon ? 2 : 3
@@ -218,13 +276,16 @@ module PlaceGeocoder
     res = http.request(req)
     unless res.is_a?(Net::HTTPSuccess)
       status = res.code.to_i
+      Rails.logger.warn("Geocode HTTP #{status} (#{uri.host})")
       mark_photon_unavailable! if is_photon && (status == 429 || status >= 500)
+      mark_nominatim_unavailable! if is_nominatim && (status == 429 || status == 403 || status >= 500)
       return nil
     end
 
     JSON.parse(res.body)
   rescue StandardError => e
     mark_photon_unavailable! if uri.host == PHOTON_HOST
+    mark_nominatim_unavailable! if uri.host == NOMINATIM_HOST
     Rails.logger.warn("Geocode request failed (#{uri.host}): #{e.message}")
     nil
   end

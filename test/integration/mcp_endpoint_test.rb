@@ -107,6 +107,11 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
       assert tool["inputSchema"].is_a?(Hash)
       assert tool["annotations"].is_a?(Hash)
     end
+
+    create_map_tool = tools.find { |t| t["name"] == "create_map" }
+    add_markers_tool = tools.find { |t| t["name"] == "add_markers" }
+    assert_equal %w[title latitude longitude], create_map_tool.dig("inputSchema", "properties", "markers", "items", "required")
+    assert_equal %w[title latitude longitude], add_markers_tool.dig("inputSchema", "properties", "markers", "items", "required")
   end
 
   test "create_map creates map with initial markers, triggers email, keeps in_sitemap false, and omits edit_secret" do
@@ -435,7 +440,7 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     assert_equal 0, photo_calls
   end
 
-  test "geocode_spot tries at most 2 queries when address is provided" do
+  test "geocode_spot tries at most 2 queries, strips unit numbers, and orders street addresses first" do
     queries = []
     fake_geocoder = Object.new
     fake_geocoder.define_singleton_method(:search_places) do |query, viewport: nil, limit: 1|
@@ -444,8 +449,12 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     end
 
     server = McpServer.new(base_url: "http://www.example.com", geocoder: fake_geocoder)
-    assert_nil server.send(:geocode_spot, "Tartine Bakery", "600 Guerrero St, SF", nil)
-    assert_equal [ "Tartine Bakery, 600 Guerrero St, SF", "600 Guerrero St, SF" ], queries
+    assert_nil server.send(:geocode_spot, "Tartine Bakery", "600 Guerrero St #201, SF", nil)
+    assert_equal [ "600 Guerrero St, SF", "Tartine Bakery, 600 Guerrero St, SF" ], queries
+
+    queries.clear
+    assert_nil server.send(:geocode_spot, "Tartine Bakery", "Mission District, SF", nil)
+    assert_equal [ "Tartine Bakery, Mission District, SF", "Mission District, SF" ], queries
   end
 
   private

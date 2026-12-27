@@ -27,12 +27,12 @@ const PHOTOS_BASE64_SCHEMA = {
 
 const MARKER_ITEM_SCHEMA = {
   type: "object",
-  required: ["title"],
+  required: ["title", "latitude", "longitude"],
   properties: {
     title: { type: "string", maxLength: 150, description: "Spot name." },
-    address: { type: "string", maxLength: 255, description: "Street address or neighborhood/city. Also used for fallback geocoding if latitude/longitude are omitted." },
-    latitude: { type: "number", minimum: -90, maximum: 90, description: "Latitude (-90 to 90). Strongly recommended — always provide when known to avoid slow server-side geocoding." },
-    longitude: { type: "number", minimum: -180, maximum: 180, description: "Longitude (-180 to 180). Strongly recommended — always provide when known to avoid slow server-side geocoding." },
+    address: { type: "string", maxLength: 255, description: "Street address or neighborhood/city." },
+    latitude: { type: "number", minimum: -90, maximum: 90, description: "Latitude (-90 to 90). Required for fast, accurate pinning." },
+    longitude: { type: "number", minimum: -180, maximum: 180, description: "Longitude (-180 to 180). Required for fast, accurate pinning." },
     notes: { type: "string", description: "Plain text notes or tips for this spot." },
     color: { type: "string", enum: COLORS, description: "Pin color (default: coral)." },
     icon: { type: "string", enum: ICONS, description: "Pin icon (default: pin)." },
@@ -224,7 +224,7 @@ export default class extends Controller {
       {
         name: "add_markers",
         title: "Add Markers",
-        description: "Add 1 to 50 markers to a map. Missing coordinates are geocoded server-side (up to 15 geocodes per call).",
+        description: "Add 1 to 50 markers to a map. Include latitude and longitude for every marker.",
         inputSchema: {
           type: "object",
           required: hasCurrentMap ? ["markers"] : ["slug", "markers"],
