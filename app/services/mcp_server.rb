@@ -18,6 +18,7 @@ class McpServer
   MAX_GEOCODES_PER_CALL = 15
   MAX_PHOTOS_PER_MARKER = 5
   MAX_REMOTE_PHOTOS_PER_CALL = 15
+  REQUEST_TIME_BUDGET_SECONDS = 20.0
 
   SERVER_INFO = {
     name: "mark-my-spots",
@@ -25,7 +26,7 @@ class McpServer
     version: "1.0.0"
   }.freeze
 
-  INSTRUCTIONS = "Create and manage interactive maps and pinned spots on Mark My Spots (no account required). Use create_map (which can also accept initial markers) or add_markers to pin places, and always include the returned map URL in your reply."
+  INSTRUCTIONS = "Create and manage interactive maps and pinned spots on Mark My Spots (no account required). Use create_map (which can also accept initial markers) or add_markers to pin places, and always include the returned map URL in your reply. Always pass latitude and longitude directly whenever you know them — omitting coordinates triggers slower fallback geocoding that may hit time limits on large batches. Prefer photo_urls over photos_base64 when attaching photos."
 
   PHOTOS_BASE64_SCHEMA = {
     type: "array",
@@ -53,9 +54,9 @@ class McpServer
     required: %w[title],
     properties: {
       title: { type: "string", maxLength: 150, description: "Spot name." },
-      address: { type: "string", maxLength: 255, description: "Street address or neighborhood/city. Strongly recommended when omitting coordinates so the server can geocode accurately." },
-      latitude: { type: "number", minimum: -90, maximum: 90, description: "Latitude. Optional if address or recognizable place name is provided." },
-      longitude: { type: "number", minimum: -180, maximum: 180, description: "Longitude. Optional if address or recognizable place name is provided." },
+      address: { type: "string", maxLength: 255, description: "Street address or neighborhood/city. Also used for fallback geocoding if latitude/longitude are omitted." },
+      latitude: { type: "number", minimum: -90, maximum: 90, description: "Latitude (-90 to 90). Strongly recommended — always provide when known to avoid slow server-side geocoding." },
+      longitude: { type: "number", minimum: -180, maximum: 180, description: "Longitude (-180 to 180). Strongly recommended — always provide when known to avoid slow server-side geocoding." },
       notes: { type: "string", description: "Plain text notes or tips for this spot." },
       color: { type: "string", enum: Marker::COLORS.keys, description: "Pin color (default: coral)." },
       icon: { type: "string", enum: Marker::ICONS.keys, description: "Pin icon (default: pin)." },
@@ -242,10 +243,11 @@ class McpServer
     }
   ].freeze
 
-  def initialize(base_url:, geocoder: PlaceGeocoder, photo_loader: McpPhotoLoader)
+  def initialize(base_url:, geocoder: PlaceGeocoder, photo_loader: McpPhotoLoader, time_budget: REQUEST_TIME_BUDGET_SECONDS)
     @base_url = base_url.to_s.sub(%r{/+\z}, "")
     @geocoder = geocoder
     @photo_loader = photo_loader
+    @time_budget = time_budget.to_f
   end
 
   def handle_message(payload)
@@ -451,7 +453,7 @@ class McpServer
     photo_warnings = []
     if args.key?("photo_urls") || args.key?("photos_base64")
       remote_budget = { remaining: MAX_REMOTE_PHOTOS_PER_CALL }
-      photo_result = resolve_marker_photos(args, title: attrs[:title].presence || marker.title, remote_budget: remote_budget)
+      photo_result = resolve_marker_photos(args, title: attrs[:title].presence || marker.title, remote_budget: remote_budget, deadline: new_deadline)
       photo_warnings = photo_result[:warnings]
       if attrs.empty? && photo_result[:files].empty? && photo_warnings.any?
         return tool_error(photo_warnings.join("; "))
@@ -518,6 +520,7 @@ class McpServer
     end
 
     viewport = initial_viewport(map, near)
+    deadline = new_deadline
     geocodes_used = 0
     remote_budget = { remaining: MAX_REMOTE_PHOTOS_PER_CALL }
     created = []
@@ -541,15 +544,26 @@ class McpServer
       lng = parse_coord(item["longitude"])
 
       if lat.nil? || lng.nil?
+        if budget_exceeded?(deadline)
+          failed << { index: index, title: title, error: "Request time budget reached before geocoding. Pass latitude and longitude directly or add remaining spots in another call." }
+          next
+        end
+
         if geocodes_used >= MAX_GEOCODES_PER_CALL
           failed << { index: index, title: title, error: "Geocode limit (#{MAX_GEOCODES_PER_CALL} per call) exceeded. Provide latitude and longitude." }
           next
         end
 
         geocodes_used += 1
-        found = geocode_spot(title, address, viewport)
+        found = geocode_spot(title, address, viewport, deadline: deadline)
         unless found
-          failed << { index: index, title: title, error: "Could not geocode location. Provide latitude and longitude or a more specific address." }
+          error_msg =
+            if budget_exceeded?(deadline)
+              "Request time budget reached while geocoding. Pass latitude and longitude directly or retry this spot."
+            else
+              "Could not geocode location. Provide latitude and longitude or a more specific address."
+            end
+          failed << { index: index, title: title, error: error_msg }
           next
         end
 
@@ -575,7 +589,7 @@ class McpServer
 
       if marker.save
         if item.key?("photo_urls") || item.key?("photos_base64")
-          photo_result = resolve_marker_photos(item, title: title, remote_budget: remote_budget)
+          photo_result = resolve_marker_photos(item, title: title, remote_budget: remote_budget, deadline: deadline)
           attach_marker_photos(marker, photo_result[:files])
           photo_warnings.concat(photo_result[:warnings])
         end
@@ -589,7 +603,7 @@ class McpServer
     { created: created, failed: failed, photo_warnings: photo_warnings }
   end
 
-  def resolve_marker_photos(item, title:, remote_budget:)
+  def resolve_marker_photos(item, title:, remote_budget:, deadline: nil)
     files = []
     warnings = []
     fallback_base = title.to_s.parameterize.presence || "photo"
@@ -601,6 +615,11 @@ class McpServer
 
       if files.size >= MAX_PHOTOS_PER_MARKER
         warnings << "#{title}: skipped extra photo (max #{MAX_PHOTOS_PER_MARKER} per marker)"
+        break
+      end
+
+      if deadline && budget_exceeded?(deadline)
+        warnings << "#{title}: skipped remote photo download (request time budget reached)"
         break
       end
 
@@ -668,14 +687,20 @@ class McpServer
     { lat: lat_f, lng: lng_f, zoom: 12, bbox: nil }
   end
 
-  def geocode_spot(title, address, viewport)
-    queries = []
-    queries << "#{title}, #{address}" if address.present?
-    queries << address if address.present?
-    queries << title
+  def new_deadline
+    Process.clock_gettime(Process::CLOCK_MONOTONIC) + @time_budget
+  end
+
+  def budget_exceeded?(deadline)
+    Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+  end
+
+  def geocode_spot(title, address, viewport, deadline: nil)
+    queries = address.present? ? [ "#{title}, #{address}", address ] : [ title ]
 
     queries.uniq.each do |q|
       next if q.length < 2
+      return nil if deadline && budget_exceeded?(deadline)
 
       results = @geocoder.search_places(q, viewport: viewport, limit: 1)
       return results.first if results.any?

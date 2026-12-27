@@ -7,16 +7,27 @@ module PlaceGeocoder
   extend self
 
   USER_AGENT = "MarkMySpots/2.0 (Rails Collaborative Maps)"
+  PHOTON_HOST = "photon.komoot.io"
+  PHOTON_COOLDOWN_KEY = "place_geocoder:photon_unavailable"
+  PHOTON_COOLDOWN_DURATION = 3.minutes
+  SEARCH_CACHE_TTL = 1.hour
+  REVERSE_CACHE_TTL = 6.hours
   MAX_PHOTON_BIAS_ZOOM = 13
 
   def search_places(query, viewport: nil, limit: 6)
     cleaned = query.to_s.strip
     return [] if cleaned.length < 2
 
+    cache_key = search_cache_key(cleaned, viewport, limit)
+    cached = geocode_cache.read(cache_key)
+    return cached if cached.is_a?(Array) && cached.any?
+
     results = search_photon_scoped(cleaned, viewport)
     results = search_nominatim(cleaned, viewport) if results.empty?
+    final = results.first(limit)
 
-    results.first(limit)
+    geocode_cache.write(cache_key, final, expires_in: SEARCH_CACHE_TTL) if final.any?
+    final
   end
 
   def reverse_geocode(lat, lng)
@@ -24,25 +35,59 @@ module PlaceGeocoder
     lng_f = lng.to_f
     return "" if lat_f.zero? && lng_f.zero?
 
-    reverse_nominatim(lat_f, lng_f).to_s
+    cache_key = "place_geocoder:reverse:#{lat_f.round(4)}:#{lng_f.round(4)}"
+    cached = geocode_cache.read(cache_key)
+    return cached if cached.is_a?(String) && cached.present?
+
+    address = reverse_nominatim(lat_f, lng_f).to_s
+    geocode_cache.write(cache_key, address, expires_in: REVERSE_CACHE_TTL) if address.present?
+    address
   end
 
   private
 
+  def geocode_cache
+    Rails.cache
+  end
+
+  def search_cache_key(query, viewport, limit)
+    vp_part =
+      if viewport
+        bbox = viewport[:bbox]
+        bbox_part = bbox ? [ bbox[:west], bbox[:south], bbox[:east], bbox[:north] ].map { |v| v.to_f.round(2) }.join(",") : ""
+        "#{viewport[:lat].to_f.round(2)}:#{viewport[:lng].to_f.round(2)}:#{viewport[:zoom].to_i}:#{bbox_part}"
+      else
+        "global"
+      end
+    "place_geocoder:search:#{query.downcase}:#{vp_part}:#{limit}"
+  end
+
+  def photon_unavailable?
+    geocode_cache.exist?(PHOTON_COOLDOWN_KEY)
+  end
+
+  def mark_photon_unavailable!
+    geocode_cache.write(PHOTON_COOLDOWN_KEY, true, expires_in: PHOTON_COOLDOWN_DURATION)
+  end
+
   def search_photon_scoped(query, viewport)
+    return [] if photon_unavailable?
+
     if viewport
       biased = search_photon(query, viewport: viewport, limit: 12)
       if biased.any?
         in_view, outside = partition_by_viewport(biased, viewport[:bbox])
         return deduplicate_results(in_view + outside)
       end
+
+      return [] if photon_unavailable?
     end
 
     deduplicate_results(search_photon(query, viewport: nil, limit: 8))
   end
 
   def search_photon(query, viewport:, limit: 8)
-    uri = URI("https://photon.komoot.io/api/")
+    uri = URI("https://#{PHOTON_HOST}/api/")
     query_params = { q: query, limit: limit, lang: "en" }
     if viewport
       query_params[:lat] = viewport[:lat].round(5)
@@ -160,20 +205,26 @@ module PlaceGeocoder
   end
 
   def fetch_json(uri)
+    is_photon = uri.host == PHOTON_HOST
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = uri.scheme == "https"
-    http.open_timeout = 3
-    http.read_timeout = 4
+    http.open_timeout = is_photon ? 2 : 3
+    http.read_timeout = is_photon ? 3 : 4
 
     req = Net::HTTP::Get.new(uri)
     req["User-Agent"] = USER_AGENT
     req["Accept"] = "application/json"
 
     res = http.request(req)
-    return nil unless res.is_a?(Net::HTTPSuccess)
+    unless res.is_a?(Net::HTTPSuccess)
+      status = res.code.to_i
+      mark_photon_unavailable! if is_photon && (status == 429 || status >= 500)
+      return nil
+    end
 
     JSON.parse(res.body)
   rescue StandardError => e
+    mark_photon_unavailable! if uri.host == PHOTON_HOST
     Rails.logger.warn("Geocode request failed (#{uri.host}): #{e.message}")
     nil
   end

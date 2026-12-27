@@ -375,6 +375,79 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     assert_equal 1, map_data["markers"].first["photos_count"]
   end
 
+  test "time budget preserves explicit-coordinate markers and skips geocoding and remote photo fetches" do
+    geocode_calls = 0
+    photo_calls = 0
+
+    fake_geocoder = Object.new
+    fake_geocoder.define_singleton_method(:search_places) do |_q, viewport: nil, limit: 6|
+      geocode_calls += 1
+      []
+    end
+
+    fake_loader = Object.new
+    fake_loader.define_singleton_method(:fetch_url) do |_url|
+      photo_calls += 1
+      { error: "should not be called" }
+    end
+
+    server = McpServer.new(
+      base_url: "http://www.example.com",
+      geocoder: fake_geocoder,
+      photo_loader: fake_loader,
+      time_budget: 0
+    )
+
+    resp, = server.handle_message({
+      "jsonrpc" => "2.0",
+      "id" => 1,
+      "method" => "tools/call",
+      "params" => {
+        "name" => "create_map",
+        "arguments" => {
+          "title" => "Budget Test Map",
+          "markers" => [
+            {
+              "title" => "Known Coords",
+              "latitude" => 37.76,
+              "longitude" => -122.42,
+              "photo_urls" => [ "https://images.example.com/slow.png" ]
+            },
+            {
+              "title" => "Needs Geocode",
+              "address" => "123 Main St, San Francisco, CA"
+            }
+          ]
+        }
+      }
+    })
+
+    result = resp.dig(:result)
+    assert_equal false, result[:isError]
+    data = JSON.parse(result.dig(:content, 0, :text))
+    assert_equal 1, data["markers_created"]
+    assert_equal "Known Coords", data["markers"].first["title"]
+    assert_equal 1, data["failed_markers"].size
+    assert_includes data["failed_markers"].first["error"], "time budget"
+    assert_equal 1, data["photo_warnings"].size
+    assert_includes data["photo_warnings"].first, "time budget"
+    assert_equal 0, geocode_calls
+    assert_equal 0, photo_calls
+  end
+
+  test "geocode_spot tries at most 2 queries when address is provided" do
+    queries = []
+    fake_geocoder = Object.new
+    fake_geocoder.define_singleton_method(:search_places) do |query, viewport: nil, limit: 1|
+      queries << query
+      []
+    end
+
+    server = McpServer.new(base_url: "http://www.example.com", geocoder: fake_geocoder)
+    assert_nil server.send(:geocode_spot, "Tartine Bakery", "600 Guerrero St, SF", nil)
+    assert_equal [ "Tartine Bakery, 600 Guerrero St, SF", "600 Guerrero St, SF" ], queries
+  end
+
   private
 
   def post_mcp(payload)

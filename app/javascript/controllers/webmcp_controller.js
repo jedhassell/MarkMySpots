@@ -30,9 +30,9 @@ const MARKER_ITEM_SCHEMA = {
   required: ["title"],
   properties: {
     title: { type: "string", maxLength: 150, description: "Spot name." },
-    address: { type: "string", maxLength: 255, description: "Street address or neighborhood/city. Strongly recommended when omitting coordinates so the server can geocode accurately." },
-    latitude: { type: "number", minimum: -90, maximum: 90, description: "Latitude. Optional if address or recognizable place name is provided." },
-    longitude: { type: "number", minimum: -180, maximum: 180, description: "Longitude. Optional if address or recognizable place name is provided." },
+    address: { type: "string", maxLength: 255, description: "Street address or neighborhood/city. Also used for fallback geocoding if latitude/longitude are omitted." },
+    latitude: { type: "number", minimum: -90, maximum: 90, description: "Latitude (-90 to 90). Strongly recommended — always provide when known to avoid slow server-side geocoding." },
+    longitude: { type: "number", minimum: -180, maximum: 180, description: "Longitude (-180 to 180). Strongly recommended — always provide when known to avoid slow server-side geocoding." },
     notes: { type: "string", description: "Plain text notes or tips for this spot." },
     color: { type: "string", enum: COLORS, description: "Pin color (default: coral)." },
     icon: { type: "string", enum: ICONS, description: "Pin icon (default: pin)." },
