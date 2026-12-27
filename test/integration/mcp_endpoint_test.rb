@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "base64"
+require "zlib"
 require "test_helper"
 
 class McpEndpointTest < ActionDispatch::IntegrationTest
@@ -7,10 +9,12 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
 
   setup do
     @original_geocoder = McpController.geocoder
+    @original_photo_loader = McpController.photo_loader
   end
 
   teardown do
     McpController.geocoder = @original_geocoder
+    McpController.photo_loader = @original_photo_loader
   end
 
   test "handles CORS preflight, GET 405, and DELETE 204" do
@@ -258,6 +262,119 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "create_map attaches remote photo_urls and reports non-fatal photo_warnings" do
+    png_bytes = minimal_png
+    stub_photo_loader do |url|
+      if url.include?("good.png")
+        { bytes: png_bytes, content_type: "image/png", filename: "good.png" }
+      else
+        { error: "HTTP 404" }
+      end
+    end
+
+    data, is_error = call_tool("create_map", {
+      title: "Photo MCP Map",
+      markers: [
+        {
+          title: "Viewpoint",
+          latitude: 37.8,
+          longitude: -122.4,
+          photo_urls: [
+            "https://images.example.com/good.png",
+            "https://images.example.com/missing.png"
+          ]
+        }
+      ]
+    })
+
+    assert_equal false, is_error
+    assert_equal 1, data["markers_created"]
+    assert_equal 1, data["markers"].first["photos_count"]
+    assert_equal 1, data["photo_warnings"].size
+    assert_includes data["photo_warnings"].first, "HTTP 404"
+
+    marker = Marker.find(data["markers"].first["id"])
+    assert_equal 1, marker.photos.attachments.size
+    assert_equal "good.png", marker.photos.first.filename.to_s
+  end
+
+  test "add_markers supports photos_base64 and prefers photo_urls when capped at 5" do
+    png_bytes = minimal_png
+    b64_uri = "data:image/png;base64,#{Base64.strict_encode64(png_bytes)}"
+    fetched_urls = []
+
+    stub_photo_loader do |url|
+      fetched_urls << url
+      { bytes: png_bytes, content_type: "image/png", filename: File.basename(url) }
+    end
+
+    map = Map.create!(title: "Upload Cap Map", slug: "upload-cap-map")
+    data, is_error = call_tool("add_markers", {
+      slug: map.slug,
+      markers: [
+        {
+          title: "Base64 Only",
+          latitude: 37.75,
+          longitude: -122.41,
+          photos_base64: [ { data: b64_uri, filename: "my-cafe.png" } ]
+        },
+        {
+          title: "Prefer Remote",
+          latitude: 37.76,
+          longitude: -122.42,
+          photo_urls: (1..4).map { |i| "https://images.example.com/r#{i}.png" },
+          photos_base64: [
+            { data: b64_uri, filename: "b1.png" },
+            { data: b64_uri, filename: "b2.png" }
+          ]
+        }
+      ]
+    })
+
+    assert_equal false, is_error
+    assert_equal 4, fetched_urls.size
+    base64_marker = data["markers"].find { |m| m["title"] == "Base64 Only" }
+    prefer_marker = data["markers"].find { |m| m["title"] == "Prefer Remote" }
+    assert_equal 1, base64_marker["photos_count"]
+    assert_equal 5, prefer_marker["photos_count"]
+    assert_equal 1, data["photo_warnings"].size
+    assert_includes data["photo_warnings"].first, "max 5"
+
+    attached_names = Marker.find(prefer_marker["id"]).photos.map { |p| p.filename.to_s }
+    assert_equal %w[r1.png r2.png r3.png r4.png b1.png], attached_names
+  end
+
+  test "update_marker attaches photos with edit_secret check and get_map exposes photos_count" do
+    png_bytes = minimal_png
+    stub_photo_loader do |_url|
+      { bytes: png_bytes, content_type: "image/png", filename: "added.png" }
+    end
+
+    map = Map.create!(title: "Locked Photo Map", slug: "locked-photo-map", edit_secret: "key-123")
+    marker = map.markers.create!(title: "Pier", latitude: 37.81, longitude: -122.41)
+
+    text, is_error = call_tool_raw("update_marker", {
+      slug: map.slug,
+      marker_id: marker.id,
+      photo_urls: [ "https://images.example.com/added.png" ]
+    })
+    assert_equal true, is_error
+    assert_includes text, "Map Edit Key"
+
+    data, is_error = call_tool("update_marker", {
+      slug: map.slug,
+      marker_id: marker.id,
+      edit_secret: "key-123",
+      photo_urls: [ "https://images.example.com/added.png" ]
+    })
+    assert_equal false, is_error
+    assert_equal 1, data.dig("marker", "photos_count")
+
+    map_data, is_error = call_tool("get_map", { slug: map.slug })
+    assert_equal false, is_error
+    assert_equal 1, map_data["markers"].first["photos_count"]
+  end
+
   private
 
   def post_mcp(payload)
@@ -287,5 +404,23 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
       Array(block.call(query, viewport)).first(limit)
     end
     McpController.geocoder = fake
+  end
+
+  def stub_photo_loader(&block)
+    fake = Object.new
+    fake.define_singleton_method(:fetch_url) do |url|
+      block.call(url)
+    end
+    fake.define_singleton_method(:decode_base64) do |entry, fallback_name: "photo"|
+      McpPhotoLoader.decode_base64(entry, fallback_name: fallback_name)
+    end
+    McpController.photo_loader = fake
+  end
+
+  def minimal_png
+    chunk = ->(type, data) { t = type.b; d = data.b; [ d.bytesize ].pack("N") + t + d + [ Zlib.crc32(t + d) ].pack("N") }
+    ihdr = [ 2, 2, 8, 2, 0, 0, 0 ].pack("N2C5")
+    raw = ("\x00".b + "\x00\x88\xff".b * 2) * 2
+    "\x89PNG\r\n\x1a\n".b + chunk.call("IHDR", ihdr) + chunk.call("IDAT", Zlib::Deflate.deflate(raw)) + chunk.call("IEND", "")
   end
 end

@@ -4,6 +4,27 @@ const BASEMAPS = ["voyager", "light", "dark", "satellite", "osm"]
 const COLORS = ["coral", "indigo", "emerald", "amber", "sky", "violet", "teal", "slate"]
 const ICONS = ["pin", "utensils", "coffee", "camera", "bed", "tree", "star", "bag"]
 
+const PHOTO_URLS_SCHEMA = {
+  type: "array",
+  maxItems: 5,
+  items: { type: "string" },
+  description: "Preferred: public http/https URLs to PNG, JPEG, WebP, or GIF images (downloaded server-side, max 10 MB each, max 5 total photos per marker)."
+}
+
+const PHOTOS_BASE64_SCHEMA = {
+  type: "array",
+  maxItems: 5,
+  items: {
+    type: "object",
+    required: ["data"],
+    properties: {
+      data: { type: "string", description: "Base64-encoded PNG, JPEG, WebP, or GIF image (or data URI). Max 5 MB decoded." },
+      filename: { type: "string", description: "Optional filename hint." }
+    }
+  },
+  description: "Fallback when no public URL is available (prefer photo_urls). Max 5 total photos per marker."
+}
+
 const MARKER_ITEM_SCHEMA = {
   type: "object",
   required: ["title"],
@@ -14,7 +35,9 @@ const MARKER_ITEM_SCHEMA = {
     longitude: { type: "number", minimum: -180, maximum: 180, description: "Longitude. Optional if address or recognizable place name is provided." },
     notes: { type: "string", description: "Plain text notes or tips for this spot." },
     color: { type: "string", enum: COLORS, description: "Pin color (default: coral)." },
-    icon: { type: "string", enum: ICONS, description: "Pin icon (default: pin)." }
+    icon: { type: "string", enum: ICONS, description: "Pin icon (default: pin)." },
+    photo_urls: PHOTO_URLS_SCHEMA,
+    photos_base64: PHOTOS_BASE64_SCHEMA
   }
 }
 
@@ -228,7 +251,7 @@ export default class extends Controller {
       {
         name: "update_marker",
         title: "Update Marker",
-        description: "Update fields on an existing marker by map slug and marker_id.",
+        description: "Update fields or attach photos on an existing marker by map slug and marker_id.",
         inputSchema: {
           type: "object",
           required: hasCurrentMap ? ["marker_id"] : ["slug", "marker_id"],
@@ -242,7 +265,9 @@ export default class extends Controller {
             longitude: { type: "number", minimum: -180, maximum: 180 },
             notes: { type: "string" },
             color: { type: "string", enum: COLORS },
-            icon: { type: "string", enum: ICONS }
+            icon: { type: "string", enum: ICONS },
+            photo_urls: PHOTO_URLS_SCHEMA,
+            photos_base64: PHOTOS_BASE64_SCHEMA
           }
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

@@ -2,6 +2,7 @@
 
 require "erb"
 require "json"
+require "stringio"
 require "uri"
 
 class McpServer
@@ -15,6 +16,8 @@ class McpServer
   DEFAULT_PROTOCOL_VERSION = "2025-06-18"
   MAX_MARKERS_PER_CALL = 50
   MAX_GEOCODES_PER_CALL = 15
+  MAX_PHOTOS_PER_MARKER = 5
+  MAX_REMOTE_PHOTOS_PER_CALL = 15
 
   SERVER_INFO = {
     name: "mark-my-spots",
@@ -23,6 +26,27 @@ class McpServer
   }.freeze
 
   INSTRUCTIONS = "Create and manage interactive maps and pinned spots on Mark My Spots (no account required). Use create_map (which can also accept initial markers) or add_markers to pin places, and always include the returned map URL in your reply."
+
+  PHOTOS_BASE64_SCHEMA = {
+    type: "array",
+    maxItems: MAX_PHOTOS_PER_MARKER,
+    items: {
+      type: "object",
+      required: %w[data],
+      properties: {
+        data: { type: "string", description: "Base64-encoded PNG, JPEG, WebP, or GIF image (or data URI). Max 5 MB decoded." },
+        filename: { type: "string", description: "Optional filename hint." }
+      }
+    },
+    description: "Fallback when no public URL is available (prefer photo_urls). Max 5 total photos per marker."
+  }.freeze
+
+  PHOTO_URLS_SCHEMA = {
+    type: "array",
+    maxItems: MAX_PHOTOS_PER_MARKER,
+    items: { type: "string" },
+    description: "Preferred: public http/https URLs to PNG, JPEG, WebP, or GIF images (downloaded server-side, max 10 MB each, max 5 total photos per marker)."
+  }.freeze
 
   MARKER_ITEM_SCHEMA = {
     type: "object",
@@ -34,7 +58,9 @@ class McpServer
       longitude: { type: "number", minimum: -180, maximum: 180, description: "Longitude. Optional if address or recognizable place name is provided." },
       notes: { type: "string", description: "Plain text notes or tips for this spot." },
       color: { type: "string", enum: Marker::COLORS.keys, description: "Pin color (default: coral)." },
-      icon: { type: "string", enum: Marker::ICONS.keys, description: "Pin icon (default: pin)." }
+      icon: { type: "string", enum: Marker::ICONS.keys, description: "Pin icon (default: pin)." },
+      photo_urls: PHOTO_URLS_SCHEMA,
+      photos_base64: PHOTOS_BASE64_SCHEMA
     }
   }.freeze
 
@@ -148,7 +174,7 @@ class McpServer
     {
       name: "update_marker",
       title: "Update Marker",
-      description: "Update fields on an existing marker by map slug and marker_id.",
+      description: "Update fields or attach photos on an existing marker by map slug and marker_id.",
       inputSchema: {
         type: "object",
         required: %w[slug marker_id],
@@ -162,7 +188,9 @@ class McpServer
           longitude: { type: "number", minimum: -180, maximum: 180 },
           notes: { type: "string" },
           color: { type: "string", enum: Marker::COLORS.keys },
-          icon: { type: "string", enum: Marker::ICONS.keys }
+          icon: { type: "string", enum: Marker::ICONS.keys },
+          photo_urls: PHOTO_URLS_SCHEMA,
+          photos_base64: PHOTOS_BASE64_SCHEMA
         }
       },
       annotations: {
@@ -214,9 +242,10 @@ class McpServer
     }
   ].freeze
 
-  def initialize(base_url:, geocoder: PlaceGeocoder)
+  def initialize(base_url:, geocoder: PlaceGeocoder, photo_loader: McpPhotoLoader)
     @base_url = base_url.to_s.sub(%r{/+\z}, "")
     @geocoder = geocoder
+    @photo_loader = photo_loader
   end
 
   def handle_message(payload)
@@ -333,6 +362,7 @@ class McpServer
       payload[:markers_created] = batch[:created].size
       payload[:markers] = batch[:created]
       payload[:failed_markers] = batch[:failed] if batch[:failed].any?
+      payload[:photo_warnings] = batch[:photo_warnings] if batch[:photo_warnings].any?
     end
 
     tool_success(payload)
@@ -342,7 +372,7 @@ class McpServer
     map = find_map(args["slug"])
     return tool_error("Map not found.") unless map
 
-    markers = map.markers.with_rich_text_content.map { |m| serialize_marker(map, m) }
+    markers = map.markers.with_rich_text_content.with_attached_photos.map { |m| serialize_marker(map, m) }
     tool_success({
       slug: map.slug,
       title: map.title,
@@ -397,6 +427,7 @@ class McpServer
       markers: batch[:created]
     }
     payload[:failed_markers] = batch[:failed] if batch[:failed].any?
+    payload[:photo_warnings] = batch[:photo_warnings] if batch[:photo_warnings].any?
     tool_success(payload)
   end
 
@@ -417,13 +448,31 @@ class McpServer
     attrs[:icon] = args["icon"].to_s.strip if args.key?("icon")
     attrs[:content] = format_notes_html(args["notes"]) if args.key?("notes")
 
-    return tool_error(marker.errors.full_messages.to_sentence) unless marker.update(attrs)
+    photo_warnings = []
+    if args.key?("photo_urls") || args.key?("photos_base64")
+      remote_budget = { remaining: MAX_REMOTE_PHOTOS_PER_CALL }
+      photo_result = resolve_marker_photos(args, title: attrs[:title].presence || marker.title, remote_budget: remote_budget)
+      photo_warnings = photo_result[:warnings]
+      if attrs.empty? && photo_result[:files].empty? && photo_warnings.any?
+        return tool_error(photo_warnings.join("; "))
+      end
 
-    tool_success({
+      attach_marker_photos(marker, photo_result[:files])
+    end
+
+    if attrs.any?
+      return tool_error(marker.errors.full_messages.to_sentence) unless marker.update(attrs)
+    elsif !marker.valid?
+      return tool_error(marker.errors.full_messages.to_sentence)
+    end
+
+    payload = {
       slug: map.slug,
       url: map_url_for(map),
-      marker: serialize_marker(map, marker)
-    })
+      marker: serialize_marker(map, marker.reload)
+    }
+    payload[:photo_warnings] = photo_warnings if photo_warnings.any?
+    tool_success(payload)
   end
 
   def tool_delete_marker(args)
@@ -470,8 +519,10 @@ class McpServer
 
     viewport = initial_viewport(map, near)
     geocodes_used = 0
+    remote_budget = { remaining: MAX_REMOTE_PHOTOS_PER_CALL }
     created = []
     failed = []
+    photo_warnings = []
 
     raw_markers.each_with_index do |item, index|
       unless item.is_a?(Hash)
@@ -523,6 +574,11 @@ class McpServer
       )
 
       if marker.save
+        if item.key?("photo_urls") || item.key?("photos_base64")
+          photo_result = resolve_marker_photos(item, title: title, remote_budget: remote_budget)
+          attach_marker_photos(marker, photo_result[:files])
+          photo_warnings.concat(photo_result[:warnings])
+        end
         created << serialize_marker(map, marker)
         viewport ||= build_viewport(lat, lng)
       else
@@ -530,7 +586,64 @@ class McpServer
       end
     end
 
-    { created: created, failed: failed }
+    { created: created, failed: failed, photo_warnings: photo_warnings }
+  end
+
+  def resolve_marker_photos(item, title:, remote_budget:)
+    files = []
+    warnings = []
+    fallback_base = title.to_s.parameterize.presence || "photo"
+
+    # Prefer remote URLs first
+    Array(item["photo_urls"]).each do |raw_url|
+      url = raw_url.to_s.strip
+      next if url.blank?
+
+      if files.size >= MAX_PHOTOS_PER_MARKER
+        warnings << "#{title}: skipped extra photo (max #{MAX_PHOTOS_PER_MARKER} per marker)"
+        break
+      end
+
+      if remote_budget[:remaining] <= 0
+        warnings << "#{title}: remote photo limit (#{MAX_REMOTE_PHOTOS_PER_CALL} per call) reached"
+        break
+      end
+
+      remote_budget[:remaining] -= 1
+      loaded = @photo_loader.fetch_url(url)
+      if loaded && loaded[:bytes] && loaded[:content_type]
+        files << loaded
+      else
+        warnings << "#{title}: remote photo failed (#{loaded&.dig(:error) || 'unknown error'})"
+      end
+    end
+
+    # Fallback to base64 photos for remaining slots
+    Array(item["photos_base64"]).each_with_index do |entry, idx|
+      if files.size >= MAX_PHOTOS_PER_MARKER
+        warnings << "#{title}: skipped extra photo (max #{MAX_PHOTOS_PER_MARKER} per marker)"
+        break
+      end
+
+      decoded = @photo_loader.decode_base64(entry, fallback_name: "#{fallback_base}-#{idx + 1}")
+      if decoded && decoded[:bytes] && decoded[:content_type]
+        files << decoded
+      else
+        warnings << "#{title}: base64 photo failed (#{decoded&.dig(:error) || 'unknown error'})"
+      end
+    end
+
+    { files: files, warnings: warnings }
+  end
+
+  def attach_marker_photos(marker, files)
+    files.each do |photo|
+      marker.photos.attach(
+        io: StringIO.new(photo[:bytes]),
+        filename: photo[:filename],
+        content_type: photo[:content_type]
+      )
+    end
   end
 
   def initial_viewport(map, near)
@@ -621,6 +734,7 @@ class McpServer
       color: marker.color,
       icon: marker.icon,
       notes: marker.content&.to_plain_text.to_s.strip,
+      photos_count: marker.photos.attachments.size,
       url: "#{map_url_for(map)}?spot=#{marker.id}",
       google_maps_url: marker.google_maps_url
     }

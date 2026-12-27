@@ -2,6 +2,7 @@
 
 class McpController < ActionController::API
   class_attribute :geocoder, default: PlaceGeocoder
+  class_attribute :photo_loader, default: McpPhotoLoader
 
   before_action :set_mcp_headers
 
@@ -38,7 +39,7 @@ class McpController < ActionController::API
 
   def handle_post
     parsed = JSON.parse(request.raw_post)
-    server = McpServer.new(base_url: request.base_url, geocoder: self.class.geocoder)
+    server = McpServer.new(base_url: request.base_url, geocoder: self.class.geocoder, photo_loader: self.class.photo_loader)
 
     if parsed.is_a?(Array)
       if parsed.empty?
