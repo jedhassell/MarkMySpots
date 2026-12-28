@@ -607,6 +607,41 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "teal"
   end
 
+  test "metrics newest markers shows the latest 100 markers" do
+    prev_hash = ENV["METRICS_PASSWORD_HASH"]
+    ENV["METRICS_PASSWORD_HASH"] = BCrypt::Password.create("test-metrics-pass")
+
+    map = Map.create!(title: "Many Markers Map", slug: "many-markers-map")
+    base_time = 2.hours.ago
+    rows = (1..105).map do |i|
+      ts = base_time + i.seconds
+      {
+        map_id: map.id,
+        title: format("Bulk Spot %03d", i),
+        latitude: 37.76,
+        longitude: -122.42,
+        color: "coral",
+        icon: "pin",
+        created_at: ts,
+        updated_at: ts
+      }
+    end
+    Marker.insert_all!(rows)
+
+    post metrics_login_path, params: { password: "test-metrics-pass" }
+    follow_redirect!
+    assert_response :success
+    assert_includes response.body, "Bulk Spot 105"
+    assert_includes response.body, "Bulk Spot 006"
+    assert_not_includes response.body, "Bulk Spot 005"
+  ensure
+    if prev_hash.nil?
+      ENV.delete("METRICS_PASSWORD_HASH")
+    else
+      ENV["METRICS_PASSWORD_HASH"] = prev_hash
+    end
+  end
+
   private
 
   def minimal_png

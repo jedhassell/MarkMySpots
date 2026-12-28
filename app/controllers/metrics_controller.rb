@@ -54,7 +54,7 @@ class MetricsController < ApplicationController
     end
 
     @recent_maps = Map.order(created_at: :desc).limit(12)
-    @recent_markers = Marker.includes(:map).with_attached_photos.order(created_at: :desc).limit(15)
+    @recent_markers = Marker.includes(:map).with_attached_photos.order(created_at: :desc, id: :desc).limit(100)
   end
 
   def login
