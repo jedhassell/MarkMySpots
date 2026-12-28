@@ -572,6 +572,41 @@ class MapsAndMarkersFlowTest < ActionDispatch::IntegrationTest
     assert_redirected_to map_path(map.slug, spot: marker.id)
   end
 
+  test "marker form exposes all 8 pin colors and icons and updates them" do
+    map = Map.create!(title: "Icon Picker Map", slug: "icon-picker-map")
+
+    get new_map_marker_path(map.slug, latitude: 37.76, longitude: -122.42)
+    assert_response :success
+    Marker::COLORS.each_key do |color|
+      assert_select 'input[type="radio"][name="marker[color]"][value=?]', color
+    end
+    Marker::ICONS.each_key do |icon|
+      assert_select 'input[type="radio"][name="marker[icon]"][value=?]', icon
+    end
+
+    marker = map.markers.create!(
+      title: "Roastery",
+      latitude: 37.76,
+      longitude: -122.42,
+      color: "violet",
+      icon: "coffee"
+    )
+
+    get edit_map_marker_path(map.slug, marker)
+    assert_response :success
+    assert_select 'input[type="radio"][name="marker[color]"][value="violet"][checked]'
+    assert_select 'input[type="radio"][name="marker[icon]"][value="coffee"][checked]'
+
+    patch map_marker_path(map.slug, marker),
+      params: { marker: { color: "teal", icon: "utensils" } },
+      as: :turbo_stream
+    assert_response :success
+    assert_equal "teal", marker.reload.color
+    assert_equal "utensils", marker.reload.icon
+    assert_includes response.body, "utensils"
+    assert_includes response.body, "teal"
+  end
+
   private
 
   def minimal_png
