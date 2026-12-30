@@ -18,6 +18,8 @@
       }
     }
   })
+
+  skills_install_cmd = "npx skills add #{@base_url}"
 %>
 
 <div class="mms-grid-bg min-h-screen" data-controller="clipboard">
@@ -159,6 +161,31 @@
         <li><strong>Automatic geocoding:</strong> pass exact coordinates or just street addresses — Mark My Spots geocodes up to <%= McpServer::MAX_GEOCODES_PER_CALL %> addresses per call (up to <%= McpServer::MAX_MARKERS_PER_CALL %> spots per batch).</li>
         <li><strong>Photos:</strong> attach up to <%= McpServer::MAX_PHOTOS_PER_MARKER %> photos per spot via <code>photos_base64</code> (JPEG, PNG, WebP, or GIF, up to <%= McpPhotoLoader::MAX_BASE64_BYTES / 1.megabyte %> MB each — your AI agent uploads the image data directly, and oversized photos are automatically scaled down to max <%= McpPhotoLoader::MAX_IMAGE_DIMENSION %>px for fast web loading).</li>
       </ul>
+    </section>
+
+    <!-- Agent Skill (CLI & coding agents) -->
+    <section class="bg-[#FCFBF7] rounded-lg border border-[#CFC6B4] p-5 sm:p-6 space-y-4">
+      <div class="space-y-1.5">
+        <h2 class="font-editorial mms-feature-h3 text-[#151A1E]">Agent Skill (CLI &amp; coding agents)</h2>
+        <p class="text-sm text-[#544E43] leading-relaxed">
+          Using Claude Code, Cursor, Codex, OpenCode, or Gemini CLI? Install the Mark My Spots skill in one command — no MCP connector config required.
+        </p>
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <code class="flex-1 rounded-md bg-[#151A1E] text-[#F5F1E8] px-3.5 py-2.5 font-mono-label text-xs sm:text-sm break-all"><%= skills_install_cmd %></code>
+        <button type="button"
+                data-action="clipboard#copy"
+                data-clipboard-text-param="<%= skills_install_cmd %>"
+                class="shrink-0 inline-flex items-center justify-center px-4 py-2.5 rounded-md border border-[#CFC6B4] bg-[#F5F1E8] hover:bg-[#EDE7DA] text-xs font-semibold text-[#151A1E] transition cursor-pointer">
+          Copy
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6B6456]">
+        <span>Discovery index: <a href="<%= agent_skills_index_path %>" class="underline text-[#C2412D] hover:text-[#A53422] font-mono-label">/.well-known/agent-skills/index.json</a></span>
+        <span>Skill file: <a href="<%= agent_skill_path(name: AgentSkillsController::SKILL_NAME) %>" class="underline text-[#C2412D] hover:text-[#A53422] font-mono-label">/.well-known/agent-skills/mark-my-spots/SKILL.md</a></span>
+      </div>
     </section>
 
     <!-- MCP Details -->

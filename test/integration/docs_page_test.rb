@@ -16,6 +16,9 @@ class DocsPageTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "photo_urls"
     assert_includes response.body, "photos_base64"
     assert_includes response.body, "1600px"
+    assert_includes response.body, "npx skills add http://www.example.com"
+    assert_select 'a[href="/.well-known/agent-skills/index.json"]'
+    assert_select 'a[href="/.well-known/agent-skills/mark-my-spots/SKILL.md"]'
     assert_select 'a[href="/example"]'
     assert_select "details", count: 0
 
