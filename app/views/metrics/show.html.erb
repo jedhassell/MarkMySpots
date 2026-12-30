@@ -72,6 +72,9 @@
           <%= link_to "Most viewed",
               metrics_path(sort: "views"),
               class: "px-2.5 py-1 rounded transition #{@sort == 'views' ? 'bg-[#151A1E] text-[#FCFBF7]' : 'text-[#544E43] hover:text-[#151A1E]'}" %>
+          <%= link_to "1d views",
+              metrics_path(sort: "views_1d"),
+              class: "px-2.5 py-1 rounded transition #{@sort == 'views_1d' ? 'bg-[#151A1E] text-[#FCFBF7]' : 'text-[#544E43] hover:text-[#151A1E]'}" %>
           <%= link_to "7d views",
               metrics_path(sort: "views_7d"),
               class: "px-2.5 py-1 rounded transition #{@sort == 'views_7d' ? 'bg-[#151A1E] text-[#FCFBF7]' : 'text-[#544E43] hover:text-[#151A1E]'}" %>
@@ -87,6 +90,7 @@
             <tr class="border-b border-[#E3DCCD] bg-[#F5F1E8] font-mono-label text-[11px] uppercase tracking-wider text-[#6B6456]">
               <th class="py-2.5 px-4">Map</th>
               <th class="py-2.5 px-4 text-right">Views</th>
+              <th class="py-2.5 px-4 text-right">1d Views</th>
               <th class="py-2.5 px-4 text-right">7d Views</th>
               <th class="py-2.5 px-4 text-right">Markers</th>
               <th class="py-2.5 px-4">Access</th>
@@ -105,6 +109,7 @@
                   <div class="font-mono-label text-[11px] text-[#6B6456]">/<%= map.slug %></div>
                 </td>
                 <td class="py-2.5 px-4 text-right font-mono-label font-semibold text-[#151A1E]"><%= number_with_delimiter(map.views_count) %></td>
+                <td class="py-2.5 px-4 text-right font-mono-label text-[#544E43]"><%= number_with_delimiter(entry[:views_1d]) %></td>
                 <td class="py-2.5 px-4 text-right font-mono-label text-[#544E43]"><%= number_with_delimiter(entry[:views_7d]) %></td>
                 <td class="py-2.5 px-4 text-right font-mono-label text-[#544E43]"><%= number_with_delimiter(entry[:markers_count]) %></td>
                 <td class="py-2.5 px-4">
@@ -124,7 +129,7 @@
             <% end %>
             <% if @maps.empty? %>
               <tr>
-                <td colspan="7" class="py-8 text-center text-sm text-[#6B6456]">No maps yet.</td>
+                <td colspan="8" class="py-8 text-center text-sm text-[#6B6456]">No maps yet.</td>
               </tr>
             <% end %>
           </tbody>

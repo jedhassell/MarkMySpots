@@ -32,9 +32,10 @@ class MetricsController < ApplicationController
     @max_daily_views = [ @daily_stats.map { |d| d[:views] }.max.to_i, 1 ].max
 
     marker_counts = Marker.group(:map_id).count
+    views_1d_by_map = MapView.where(created_at: 24.hours.ago..now).group(:map_id).count
     views_7d_by_map = MapView.where(created_at: 7.days.ago..now).group(:map_id).count
 
-    @sort = %w[views views_7d recent].include?(params[:sort]) ? params[:sort] : "views"
+    @sort = %w[views views_1d views_7d recent].include?(params[:sort]) ? params[:sort] : "views"
     maps_scope = if @sort == "recent"
       Map.order(created_at: :desc, id: :desc)
     else
@@ -45,11 +46,14 @@ class MetricsController < ApplicationController
       {
         map: map,
         markers_count: marker_counts[map.id] || 0,
+        views_1d: views_1d_by_map[map.id] || 0,
         views_7d: views_7d_by_map[map.id] || 0
       }
     end
 
-    if @sort == "views_7d"
+    if @sort == "views_1d"
+      @maps.sort_by! { |entry| [ -entry[:views_1d], -entry[:views_7d], -entry[:map].views_count, -entry[:map].created_at.to_i ] }
+    elsif @sort == "views_7d"
       @maps.sort_by! { |entry| [ -entry[:views_7d], -entry[:map].views_count, -entry[:map].created_at.to_i ] }
     end
 
