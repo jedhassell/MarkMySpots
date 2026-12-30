@@ -11,6 +11,8 @@ Rails.application.routes.draw do
 
   match "/mcp", to: "mcp#handle", via: %i[post get delete options], as: :mcp
   get "/docs", to: "docs#show", as: :docs
+  get "/.well-known/agent-skills/index.json", to: "agent_skills#index", format: false, as: :agent_skills_index
+  get "/.well-known/agent-skills/:name/SKILL.md", to: "agent_skills#show", format: false, as: :agent_skill
 
   get "/metrics", to: "metrics#show", as: :metrics
   post "/metrics/login", to: "metrics#login", as: :metrics_login
